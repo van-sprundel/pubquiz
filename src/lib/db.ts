@@ -1,21 +1,8 @@
 import { Database } from 'bun:sqlite';
-import { fileURLToPath } from 'url';
-import { dirname, join } from 'path';
 
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = dirname(__filename);
-
-const dbPath = join(__dirname, '../../data/quiz.db');
-
-// Ensure data directory exists
-import { mkdirSync } from 'fs';
-try {
-	mkdirSync(join(__dirname, '../../data'), { recursive: true });
-} catch {}
-
+const dbPath = process.env.DB_PATH ?? '/usr/src/app/data/quiz.db';
 const db = new Database(dbPath, { create: true });
 
-// Initialize schema
 db.exec(`
 	CREATE TABLE IF NOT EXISTS rounds (
 		id INTEGER PRIMARY KEY AUTOINCREMENT,

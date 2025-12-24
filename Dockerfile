@@ -3,6 +3,7 @@ FROM oven/bun:1-slim AS base
 
 # Set working directory
 WORKDIR /usr/src/app
+RUN mkdir -p /usr/src/app/data && chown -R bun:bun /usr/src/app/data
 
 # Install dependencies
 COPY package.json bun.lockb* ./
