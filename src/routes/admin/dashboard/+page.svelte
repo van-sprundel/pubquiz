@@ -75,6 +75,7 @@
 
 	let adminPassword = $state('');
 
+    // TODO if token expires redirect to login, dont keep alive i guess. this defeats the purpose of a JWT
 	async function reAuthenticate(): Promise<boolean> {
 		const savedPassword = localStorage.getItem('adminPassword');
 		if (!savedPassword) return false;
