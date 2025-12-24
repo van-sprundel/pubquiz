@@ -1,134 +1,133 @@
 {
-	"common": {
-		"loading": "Laden...",
-		"save": "Opslaan",
-		"cancel": "Annuleren",
-		"delete": "Verwijderen",
-		"edit": "Bewerken",
-		"add": "Toevoegen",
-		"refresh": "Vernieuwen",
-		"back": "Terug",
-		"connected": "Verbonden",
-		"reconnecting": "Opnieuw verbinden...",
-		"points": "ptn",
-		"point": "punt",
-		"points_plural": "punten"
-	},
-	"home": {
-		"title": "Doe mee met de Quiz",
-		"subtitle": "Voer je 4-cijferige teamcode in om mee te doen",
-		"codePlaceholder": "Voer code in",
-		"joinButton": "Deelnemen",
-		"joining": "Bezig met deelnemen...",
-		"invalidCode": "Ongeldige code. Probeer opnieuw.",
-		"adminLink": "Admin login"
-	},
-	"play": {
-		"leave": "Verlaten",
-		"waiting": {
-			"title": "Wachten op vraag...",
-			"subtitle": "De quizmaster begint zo met de volgende vraag"
-		},
-		"question": {
-			"active": "Actief",
-			"locked": "Gesloten"
-		},
-		"answer": {
-			"title": "Jouw Antwoord",
-			"placeholder": "Typ je antwoord hier...",
-			"questionClosed": "Vraag is gesloten",
-			"noAnswer": "(geen antwoord ingediend)",
-			"submitting": "Versturen...",
-			"submitted": "Verstuurd",
-			"submittedAt": "Verstuurd om",
-			"unsavedChanges": "(niet opgeslagen wijzigingen)",
-			"draftSaved": "Concept lokaal opgeslagen",
-			"typeBelow": "Typ je antwoord hieronder",
-			"submit": "Antwoord Versturen"
-		}
-	},
-	"admin": {
-		"login": {
-			"title": "Admin Login",
-			"subtitle": "Voer het admin wachtwoord in",
-			"passwordPlaceholder": "Wachtwoord",
-			"loginButton": "Inloggen",
-			"loggingIn": "Bezig met inloggen...",
-			"invalidPassword": "Ongeldig wachtwoord",
-			"backToQuiz": "Terug naar quiz"
-		},
-		"dashboard": {
-			"title": "Quiz Admin",
-			"logout": "Uitloggen",
-			"tabs": {
-				"teams": "Teams",
-				"rounds": "Rondes & Vragen",
-				"live": "Live Quiz",
-				"scoreboard": "Scorebord"
-			}
-		},
-		"teams": {
-			"addTitle": "Team Toevoegen",
-			"teamNamePlaceholder": "Teamnaam",
-			"noTeams": "Nog geen teams. Voeg er een toe!",
-			"code": "Code",
-			"confirmDelete": "Weet je zeker dat je dit team wilt verwijderen?",
-			"connected": "Verbonden"
-		},
-		"rounds": {
-			"addTitle": "Ronde Toevoegen",
-			"roundNamePlaceholder": "Rondenaam (bijv. Algemene Kennis)",
-			"addButton": "Ronde Toevoegen",
-			"noQuestions": "Geen vragen in deze ronde",
-			"addQuestionTitle": "Vraag Toevoegen",
-			"selectRound": "Selecteer Ronde",
-			"selectRoundPlaceholder": "-- Selecteer een ronde --",
-			"questionPlaceholder": "Vraagtekst",
-			"confirmDeleteRound": "Weet je zeker dat je deze ronde en alle vragen wilt verwijderen?",
-			"confirmDeleteQuestion": "Weet je zeker dat je deze vraag wilt verwijderen?",
-			"dragToReorder": "Sleep om te herschikken",
-			"editQuestion": "Vraag Bewerken",
-			"media": "Media",
-			"uploadMedia": "Media Uploaden",
-			"removeMedia": "Media Verwijderen",
-			"hasMedia": "Heeft media",
-			"uploading": "Uploaden...",
-			"saveChanges": "Wijzigingen Opslaan"
-		},
-		"live": {
-			"quizControl": "Quiz Besturing",
-			"currentlyActive": "Momenteel Actief:",
-			"closeQuestion": "Vraag Sluiten",
-			"clearScreen": "Scherm Wissen",
-			"noActiveQuestion": "Er is geen vraag actief. Selecteer hieronder een vraag om te starten.",
-			"selectQuestion": "Selecteer Vraag om te Starten",
-			"answers": "Antwoorden",
-			"noTeamsYet": "Nog geen teams",
-			"waiting": "(wachten...)",
-			"empty": "(leeg)",
-			"correct": "Correct",
-			"wrong": "Fout"
-		},
-		"scoreboard": {
-			"title": "Scorebord",
-			"noScores": "Nog geen scores",
-			"openExternal": "Open Display"
-		},
-		"status": {
-			"pending": "wachtend",
-			"active": "actief",
-			"closed": "gesloten"
-		}
-	},
-	"scoreboard": {
-		"title": "Scorebord",
-		"noScores": "Nog geen scores",
-		"startReveal": "Start Onthulling",
-		"revealNext": "Volgende Onthullen",
-		"remaining": "over",
-		"autoReveal": "Auto Onthullen",
-		"pauseAuto": "Pauzeer Auto",
-		"revealAll": "Alles Tonen",
-		"reset": "Reset"
-	}
+  "common": {
+    "loading": "Laden...",
+    "save": "Opslaan",
+    "cancel": "Annuleren",
+    "delete": "Verwijderen",
+    "edit": "Bewerken",
+    "add": "Toevoegen",
+    "refresh": "Vernieuwen",
+    "back": "Terug",
+    "connected": "Verbonden",
+    "reconnecting": "Opnieuw verbinden...",
+    "points": "ptn",
+    "point": "punt",
+    "points_plural": "punten"
+  },
+  "home": {
+    "title": "Doe mee met de Quiz",
+    "subtitle": "Voer je 4-cijferige teamcode in om mee te doen",
+    "joinButton": "Deelnemen",
+    "joining": "Bezig met deelnemen...",
+    "invalidCode": "Ongeldige code. Probeer opnieuw.",
+    "adminLink": "Admin login"
+  },
+  "play": {
+    "leave": "Verlaten",
+    "waiting": {
+      "title": "Wachten op vraag...",
+      "subtitle": "De quizmaster begint zo met de volgende vraag"
+    },
+    "question": {
+      "active": "Actief",
+      "locked": "Gesloten"
+    },
+    "answer": {
+      "title": "Jouw Antwoord",
+      "placeholder": "Typ je antwoord hier...",
+      "questionClosed": "Vraag is gesloten",
+      "noAnswer": "(geen antwoord ingediend)",
+      "submitting": "Versturen...",
+      "submitted": "Verstuurd",
+      "submittedAt": "Verstuurd om",
+      "unsavedChanges": "(niet opgeslagen wijzigingen)",
+      "draftSaved": "Concept lokaal opgeslagen",
+      "typeBelow": "Typ je antwoord hieronder",
+      "submit": "Antwoord Versturen"
+    }
+  },
+  "admin": {
+    "login": {
+      "title": "Admin Login",
+      "subtitle": "Voer het admin wachtwoord in",
+      "passwordPlaceholder": "Wachtwoord",
+      "loginButton": "Inloggen",
+      "loggingIn": "Bezig met inloggen...",
+      "invalidPassword": "Ongeldig wachtwoord",
+      "backToQuiz": "Terug naar quiz"
+    },
+    "dashboard": {
+      "title": "Quiz Admin",
+      "logout": "Uitloggen",
+      "tabs": {
+        "teams": "Teams",
+        "rounds": "Rondes & Vragen",
+        "live": "Live Quiz",
+        "scoreboard": "Scorebord"
+      }
+    },
+    "teams": {
+      "addTitle": "Team Toevoegen",
+      "teamNamePlaceholder": "Teamnaam",
+      "noTeams": "Nog geen teams. Voeg er een toe!",
+      "code": "Code",
+      "confirmDelete": "Weet je zeker dat je dit team wilt verwijderen?",
+      "connected": "Verbonden"
+    },
+    "rounds": {
+      "addTitle": "Ronde Toevoegen",
+      "roundNamePlaceholder": "Rondenaam (bijv. Algemene Kennis)",
+      "addButton": "Ronde Toevoegen",
+      "noQuestions": "Geen vragen in deze ronde",
+      "addQuestionTitle": "Vraag Toevoegen",
+      "selectRound": "Selecteer Ronde",
+      "selectRoundPlaceholder": "-- Selecteer een ronde --",
+      "questionPlaceholder": "Vraagtekst",
+      "confirmDeleteRound": "Weet je zeker dat je deze ronde en alle vragen wilt verwijderen?",
+      "confirmDeleteQuestion": "Weet je zeker dat je deze vraag wilt verwijderen?",
+      "dragToReorder": "Sleep om te herschikken",
+      "editQuestion": "Vraag Bewerken",
+      "media": "Media",
+      "uploadMedia": "Media Uploaden",
+      "removeMedia": "Media Verwijderen",
+      "hasMedia": "Heeft media",
+      "uploading": "Uploaden...",
+      "saveChanges": "Wijzigingen Opslaan"
+    },
+    "live": {
+      "quizControl": "Quiz Besturing",
+      "currentlyActive": "Momenteel Actief:",
+      "closeQuestion": "Vraag Sluiten",
+      "clearScreen": "Scherm Wissen",
+      "noActiveQuestion": "Er is geen vraag actief. Selecteer hieronder een vraag om te starten.",
+      "selectQuestion": "Selecteer Vraag om te Starten",
+      "answers": "Antwoorden",
+      "noTeamsYet": "Nog geen teams",
+      "waiting": "(wachten...)",
+      "empty": "(leeg)",
+      "correct": "Correct",
+      "wrong": "Fout"
+    },
+    "scoreboard": {
+      "title": "Scorebord",
+      "noScores": "Nog geen scores",
+      "openExternal": "Open Display"
+    },
+    "status": {
+      "pending": "wachtend",
+      "active": "actief",
+      "closed": "gesloten"
+    }
+  },
+  "scoreboard": {
+    "title": "Scorebord",
+    "noScores": "Nog geen scores",
+    "startReveal": "Start Onthulling",
+    "revealNext": "Volgende Onthullen",
+    "remaining": "over",
+    "autoReveal": "Auto Onthullen",
+    "pauseAuto": "Pauzeer Auto",
+    "revealAll": "Alles Tonen",
+    "reset": "Reset"
+  }
 }

@@ -1,134 +1,133 @@
 {
-	"common": {
-		"loading": "Loading...",
-		"save": "Save",
-		"cancel": "Cancel",
-		"delete": "Delete",
-		"edit": "Edit",
-		"add": "Add",
-		"refresh": "Refresh",
-		"back": "Back",
-		"connected": "Connected",
-		"reconnecting": "Reconnecting...",
-		"points": "pts",
-		"point": "point",
-		"points_plural": "points"
-	},
-	"home": {
-		"title": "Join Quiz",
-		"subtitle": "Enter your 4-digit team code to join",
-		"codePlaceholder": "Enter code",
-		"joinButton": "Join Quiz",
-		"joining": "Joining...",
-		"invalidCode": "Invalid code. Please try again.",
-		"adminLink": "Admin login"
-	},
-	"play": {
-		"leave": "Leave",
-		"waiting": {
-			"title": "Waiting for question...",
-			"subtitle": "The quiz master will start the next question soon"
-		},
-		"question": {
-			"active": "Active",
-			"locked": "Locked"
-		},
-		"answer": {
-			"title": "Your Answer",
-			"placeholder": "Type your answer here...",
-			"questionClosed": "Question is closed",
-			"noAnswer": "(no answer submitted)",
-			"submitting": "Submitting...",
-			"submitted": "Submitted",
-			"submittedAt": "Submitted at",
-			"unsavedChanges": "(unsaved changes)",
-			"draftSaved": "Draft saved locally",
-			"typeBelow": "Type your answer below",
-			"submit": "Submit Answer"
-		}
-	},
-	"admin": {
-		"login": {
-			"title": "Admin Login",
-			"subtitle": "Enter the admin password",
-			"passwordPlaceholder": "Password",
-			"loginButton": "Login",
-			"loggingIn": "Logging in...",
-			"invalidPassword": "Invalid password",
-			"backToQuiz": "Back to quiz"
-		},
-		"dashboard": {
-			"title": "Quiz Admin",
-			"logout": "Logout",
-			"tabs": {
-				"teams": "Teams",
-				"rounds": "Rounds & Questions",
-				"live": "Live Quiz",
-				"scoreboard": "Scoreboard"
-			}
-		},
-		"teams": {
-			"addTitle": "Add Team",
-			"teamNamePlaceholder": "Team name",
-			"noTeams": "No teams yet. Add one above!",
-			"code": "Code",
-			"confirmDelete": "Are you sure you want to delete this team?",
-			"connected": "Connected"
-		},
-		"rounds": {
-			"addTitle": "Add Round",
-			"roundNamePlaceholder": "Round name (e.g., General Knowledge)",
-			"addButton": "Add Round",
-			"noQuestions": "No questions in this round",
-			"addQuestionTitle": "Add Question",
-			"selectRound": "Select Round",
-			"selectRoundPlaceholder": "-- Select a round --",
-			"questionPlaceholder": "Question text",
-			"confirmDeleteRound": "Are you sure you want to delete this round and all its questions?",
-			"confirmDeleteQuestion": "Are you sure you want to delete this question?",
-			"dragToReorder": "Drag to reorder",
-			"editQuestion": "Edit Question",
-			"media": "Media",
-			"uploadMedia": "Upload Media",
-			"removeMedia": "Remove Media",
-			"hasMedia": "Has media",
-			"uploading": "Uploading...",
-			"saveChanges": "Save Changes"
-		},
-		"live": {
-			"quizControl": "Quiz Control",
-			"currentlyActive": "Currently Active:",
-			"closeQuestion": "Close Question",
-			"clearScreen": "Clear Screen",
-			"noActiveQuestion": "No question is currently active. Select a question below to start.",
-			"selectQuestion": "Select Question to Start",
-			"answers": "Answers",
-			"noTeamsYet": "No teams yet",
-			"waiting": "(waiting...)",
-			"empty": "(empty)",
-			"correct": "Correct",
-			"wrong": "Wrong"
-		},
-		"scoreboard": {
-			"title": "Scoreboard",
-			"noScores": "No scores yet",
-			"openExternal": "Open Display"
-		},
-		"status": {
-			"pending": "pending",
-			"active": "active",
-			"closed": "closed"
-		}
-	},
-	"scoreboard": {
-		"title": "Scoreboard",
-		"noScores": "No scores yet",
-		"startReveal": "Start Reveal",
-		"revealNext": "Reveal Next",
-		"remaining": "remaining",
-		"autoReveal": "Auto Reveal",
-		"pauseAuto": "Pause Auto",
-		"revealAll": "Show All",
-		"reset": "Reset"
-	}
+  "common": {
+    "loading": "Loading...",
+    "save": "Save",
+    "cancel": "Cancel",
+    "delete": "Delete",
+    "edit": "Edit",
+    "add": "Add",
+    "refresh": "Refresh",
+    "back": "Back",
+    "connected": "Connected",
+    "reconnecting": "Reconnecting...",
+    "points": "pts",
+    "point": "point",
+    "points_plural": "points"
+  },
+  "home": {
+    "title": "Join Quiz",
+    "subtitle": "Enter your 4-digit team code to join",
+    "joinButton": "Join Quiz",
+    "joining": "Joining...",
+    "invalidCode": "Invalid code. Please try again.",
+    "adminLink": "Admin login"
+  },
+  "play": {
+    "leave": "Leave",
+    "waiting": {
+      "title": "Waiting for question...",
+      "subtitle": "The quiz master will start the next question soon"
+    },
+    "question": {
+      "active": "Active",
+      "locked": "Locked"
+    },
+    "answer": {
+      "title": "Your Answer",
+      "placeholder": "Type your answer here...",
+      "questionClosed": "Question is closed",
+      "noAnswer": "(no answer submitted)",
+      "submitting": "Submitting...",
+      "submitted": "Submitted",
+      "submittedAt": "Submitted at",
+      "unsavedChanges": "(unsaved changes)",
+      "draftSaved": "Draft saved locally",
+      "typeBelow": "Type your answer below",
+      "submit": "Submit Answer"
+    }
+  },
+  "admin": {
+    "login": {
+      "title": "Admin Login",
+      "subtitle": "Enter the admin password",
+      "passwordPlaceholder": "Password",
+      "loginButton": "Login",
+      "loggingIn": "Logging in...",
+      "invalidPassword": "Invalid password",
+      "backToQuiz": "Back to quiz"
+    },
+    "dashboard": {
+      "title": "Quiz Admin",
+      "logout": "Logout",
+      "tabs": {
+        "teams": "Teams",
+        "rounds": "Rounds & Questions",
+        "live": "Live Quiz",
+        "scoreboard": "Scoreboard"
+      }
+    },
+    "teams": {
+      "addTitle": "Add Team",
+      "teamNamePlaceholder": "Team name",
+      "noTeams": "No teams yet. Add one above!",
+      "code": "Code",
+      "confirmDelete": "Are you sure you want to delete this team?",
+      "connected": "Connected"
+    },
+    "rounds": {
+      "addTitle": "Add Round",
+      "roundNamePlaceholder": "Round name (e.g., General Knowledge)",
+      "addButton": "Add Round",
+      "noQuestions": "No questions in this round",
+      "addQuestionTitle": "Add Question",
+      "selectRound": "Select Round",
+      "selectRoundPlaceholder": "-- Select a round --",
+      "questionPlaceholder": "Question text",
+      "confirmDeleteRound": "Are you sure you want to delete this round and all its questions?",
+      "confirmDeleteQuestion": "Are you sure you want to delete this question?",
+      "dragToReorder": "Drag to reorder",
+      "editQuestion": "Edit Question",
+      "media": "Media",
+      "uploadMedia": "Upload Media",
+      "removeMedia": "Remove Media",
+      "hasMedia": "Has media",
+      "uploading": "Uploading...",
+      "saveChanges": "Save Changes"
+    },
+    "live": {
+      "quizControl": "Quiz Control",
+      "currentlyActive": "Currently Active:",
+      "closeQuestion": "Close Question",
+      "clearScreen": "Clear Screen",
+      "noActiveQuestion": "No question is currently active. Select a question below to start.",
+      "selectQuestion": "Select Question to Start",
+      "answers": "Answers",
+      "noTeamsYet": "No teams yet",
+      "waiting": "(waiting...)",
+      "empty": "(empty)",
+      "correct": "Correct",
+      "wrong": "Wrong"
+    },
+    "scoreboard": {
+      "title": "Scoreboard",
+      "noScores": "No scores yet",
+      "openExternal": "Open Display"
+    },
+    "status": {
+      "pending": "pending",
+      "active": "active",
+      "closed": "closed"
+    }
+  },
+  "scoreboard": {
+    "title": "Scoreboard",
+    "noScores": "No scores yet",
+    "startReveal": "Start Reveal",
+    "revealNext": "Reveal Next",
+    "remaining": "remaining",
+    "autoReveal": "Auto Reveal",
+    "pauseAuto": "Pause Auto",
+    "revealAll": "Show All",
+    "reset": "Reset"
+  }
 }
