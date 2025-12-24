@@ -4,7 +4,7 @@
 	"private": true,
 	"scripts": {
 		"dev": "bun run src/dev-server.ts",
-		"build": "svelte-check --tsconfig ./tsconfig.json && vite build",
+		"build": "svelte-check --tsconfig ./tsconfig.json && bunx --bun vite build",
 		"start": "bun run server.ts",
 		"check": "svelte-check --tsconfig ./tsconfig.json"
 	},
