@@ -1,14 +1,18 @@
 // Socket.io event types
 export interface ServerToClientEvents {
-	'quiz-state': (state: QuizStatePayload) => void;
-	'question-active': (question: QuestionPayload) => void;
-	'question-closed': (questionId: number) => void;
-	'answer-updated': (data: { questionId: number; teamId: number; text: string }) => void;
-	'scoreboard-visible': (visible: boolean) => void;
-	'scoreboard-data': (data: ScoreboardEntry[]) => void;
-	'team-joined': (team: { id: number; name: string }) => void;
-	'team-left': (teamId: number) => void;
-	'answers-updated': (questionId: number) => void;
+	"quiz-state": (state: QuizStatePayload) => void;
+	"question-active": (question: QuestionPayload) => void;
+	"question-closed": (questionId: number) => void;
+	"answer-updated": (data: {
+		questionId: number;
+		teamId: number;
+		text: string;
+	}) => void;
+	"scoreboard-visible": (visible: boolean) => void;
+	"scoreboard-data": (data: ScoreboardEntry[]) => void;
+	"team-joined": (team: { id: number; name: string }) => void;
+	"team-left": (teamId: number) => void;
+	"answers-updated": (questionId: number) => void;
 	error: (message: string) => void;
 }
 
@@ -18,10 +22,19 @@ export interface SubmitAnswerResponse {
 }
 
 export interface ClientToServerEvents {
-	'join-team': (code: string, callback: (response: JoinResponse) => void) => void;
-	'submit-answer': (data: { questionId: number; text: string }, callback?: (response: SubmitAnswerResponse) => void) => void;
-	'admin-auth': (password: string, callback: (success: boolean) => void) => void;
-	'get-state': () => void;
+	"join-team": (
+		code: string,
+		callback: (response: JoinResponse) => void,
+	) => void;
+	"submit-answer": (
+		data: { questionId: number; text: string },
+		callback?: (response: SubmitAnswerResponse) => void,
+	) => void;
+	"admin-auth": (
+		password: string,
+		callback: (success: boolean) => void,
+	) => void;
+	"get-state": () => void;
 }
 
 export interface QuizStatePayload {

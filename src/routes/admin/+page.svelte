@@ -1,42 +1,41 @@
 <script lang="ts">
-	import { goto } from '$app/navigation';
-	import { browser } from '$app/environment';
-	import { onMount } from 'svelte';
+import { onMount } from "svelte";
+import { goto } from "$app/navigation";
 
-	let password = $state('');
-	let error = $state('');
-	let loading = $state(false);
+const password = $state("");
+let _error = $state("");
+let _loading = $state(false);
 
-	onMount(() => {
-		const isAdmin = localStorage.getItem('isAdmin');
-		if (isAdmin === 'true') {
-			goto('/admin/dashboard');
-		}
+onMount(() => {
+	const isAdmin = localStorage.getItem("isAdmin");
+	if (isAdmin === "true") {
+		goto("/admin/dashboard");
+	}
+});
+
+async function _handleSubmit(e: Event) {
+	e.preventDefault();
+	_error = "";
+	_loading = true;
+
+	const response = await fetch("/api/admin/auth", {
+		method: "POST",
+		headers: { "Content-Type": "application/json" },
+		body: JSON.stringify({ password }),
 	});
 
-	async function handleSubmit(e: Event) {
-		e.preventDefault();
-		error = '';
-		loading = true;
+	const data = await response.json();
 
-		const response = await fetch('/api/admin/auth', {
-			method: 'POST',
-			headers: { 'Content-Type': 'application/json' },
-			body: JSON.stringify({ password })
-		});
-
-		const data = await response.json();
-
-		if (data.success) {
-			localStorage.setItem('isAdmin', 'true');
-			localStorage.setItem('adminToken', data.token);
-			localStorage.setItem('adminPassword', password);
-			goto('/admin/dashboard');
-		} else {
-			error = 'Invalid password';
-			loading = false;
-		}
+	if (data.success) {
+		localStorage.setItem("isAdmin", "true");
+		localStorage.setItem("adminToken", data.token);
+		localStorage.setItem("adminPassword", password);
+		goto("/admin/dashboard");
+	} else {
+		_error = "Invalid password";
+		_loading = false;
 	}
+}
 </script>
 
 <div class="full-height">

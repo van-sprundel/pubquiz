@@ -1,24 +1,30 @@
-import { createServer } from 'http';
-import { Server } from 'socket.io';
-import { config } from 'dotenv';
-import { handler } from './build/handler.js';
-import type { ServerToClientEvents, ClientToServerEvents } from './src/lib/socket-types.js';
-import { setupSocketHandlers, type DbFunctions } from './src/lib/socket-handlers.js';
+import { createServer } from "node:http";
+import { config } from "dotenv";
+import { Server } from "socket.io";
+import { handler } from "./build/handler.js";
 import {
-	getTeamByCode,
 	getQuestion,
 	getQuestions,
-	getRounds,
 	getQuizState,
+	getRounds,
 	getTeamAnswer,
-	upsertAnswer
-} from './src/lib/db.js';
+	getTeamByCode,
+	upsertAnswer,
+} from "./src/lib/db.js";
+import {
+	type DbFunctions,
+	setupSocketHandlers,
+} from "./src/lib/socket-handlers.js";
+import type {
+	ClientToServerEvents,
+	ServerToClientEvents,
+} from "./src/lib/socket-types.js";
 
 // Load environment variables
 config();
 
-const PORT = parseInt(process.env.PORT || '3000', 10);
-const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || 'admin';
+const PORT = parseInt(process.env.PORT || "3000", 10);
+const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || "admin";
 
 // Validate required env
 if (!process.env.ADMIN_PASSWORD) {
@@ -29,9 +35,9 @@ const server = createServer(handler);
 
 const io = new Server<ClientToServerEvents, ServerToClientEvents>(server, {
 	cors: {
-		origin: '*',
-		methods: ['GET', 'POST']
-	}
+		origin: "*",
+		methods: ["GET", "POST"],
+	},
 });
 
 // Setup socket handlers with shared module
@@ -42,7 +48,7 @@ const dbFunctions: DbFunctions = {
 	getRounds,
 	getQuizState,
 	getTeamAnswer,
-	upsertAnswer
+	upsertAnswer,
 };
 
 setupSocketHandlers(io, dbFunctions, { adminPassword: ADMIN_PASSWORD });

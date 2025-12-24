@@ -1,56 +1,55 @@
 <script lang="ts">
-	import { goto } from '$app/navigation';
-	import { browser } from '$app/environment';
-	import { onMount } from 'svelte';
+import { onMount } from "svelte";
+import { goto } from "$app/navigation";
 
-	let code = $state('');
-	let error = $state('');
-	let loading = $state(false);
+let code = $state("");
+let _error = $state("");
+let _loading = $state(false);
 
-	onMount(() => {
-		// Check if already joined
-		const savedCode = localStorage.getItem('teamCode');
-		if (savedCode) {
-			goto('/play');
-		}
+onMount(() => {
+	// Check if already joined
+	const savedCode = localStorage.getItem("teamCode");
+	if (savedCode) {
+		goto("/play");
+	}
+});
+
+async function _handleSubmit(e: Event) {
+	e.preventDefault();
+	_error = "";
+	_loading = true;
+
+	if (code.length !== 4 || !/^\d+$/.test(code)) {
+		_error = "Please enter a valid 4-digit code";
+		_loading = false;
+		return;
+	}
+
+	// Validate code with server
+	const response = await fetch("/api/validate-code", {
+		method: "POST",
+		headers: { "Content-Type": "application/json" },
+		body: JSON.stringify({ code }),
 	});
 
-	async function handleSubmit(e: Event) {
-		e.preventDefault();
-		error = '';
-		loading = true;
+	const data = await response.json();
 
-		if (code.length !== 4 || !/^\d+$/.test(code)) {
-			error = 'Please enter a valid 4-digit code';
-			loading = false;
-			return;
-		}
-
-		// Validate code with server
-		const response = await fetch('/api/validate-code', {
-			method: 'POST',
-			headers: { 'Content-Type': 'application/json' },
-			body: JSON.stringify({ code })
-		});
-
-		const data = await response.json();
-
-		if (data.valid) {
-			localStorage.setItem('teamCode', code);
-			localStorage.setItem('teamName', data.teamName);
-			goto('/play');
-		} else {
-			error = data.error || 'Invalid team code';
-			loading = false;
-		}
+	if (data.valid) {
+		localStorage.setItem("teamCode", code);
+		localStorage.setItem("teamName", data.teamName);
+		goto("/play");
+	} else {
+		_error = data.error || "Invalid team code";
+		_loading = false;
 	}
+}
 
-	function handleInput(e: Event) {
-		const input = e.target as HTMLInputElement;
-		// Only allow digits
-		input.value = input.value.replace(/\D/g, '').slice(0, 4);
-		code = input.value;
-	}
+function _handleInput(e: Event) {
+	const input = e.target as HTMLInputElement;
+	// Only allow digits
+	input.value = input.value.replace(/\D/g, "").slice(0, 4);
+	code = input.value;
+}
 </script>
 
 <div class="full-height">

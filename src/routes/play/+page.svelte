@@ -1,192 +1,200 @@
 <script lang="ts">
-	import { goto } from '$app/navigation';
-	import { browser } from '$app/environment';
-	import { onMount, onDestroy } from 'svelte';
-	import type { Socket } from 'socket.io-client';
-	import type { ServerToClientEvents, ClientToServerEvents, QuizStatePayload } from '$lib/socket-types';
-	import { createSocket } from '$lib/socket-client';
+import type { Socket } from "socket.io-client";
+import { onDestroy, onMount } from "svelte";
+import { browser } from "$app/environment";
+import { goto } from "$app/navigation";
+import { createSocket } from "$lib/socket-client";
+import type {
+	ClientToServerEvents,
+	QuizStatePayload,
+	ServerToClientEvents,
+} from "$lib/socket-types";
 
-	let socket: Socket<ServerToClientEvents, ClientToServerEvents> | null = null;
-	let connected = $state(false);
-	let teamName = $state('');
-	let teamCode = $state('');
+let socket: Socket<ServerToClientEvents, ClientToServerEvents> | null = null;
+let _connected = $state(false);
+let teamName = $state("");
+let teamCode = $state("");
 
-	let quizState = $state<QuizStatePayload>({
-		activeQuestion: null,
-		myAnswer: null,
-		questionLocked: false
-	});
+let quizState = $state<QuizStatePayload>({
+	activeQuestion: null,
+	myAnswer: null,
+	questionLocked: false,
+});
 
-	let answer = $state('');
-	let submittedAnswer = $state('');
-	let saving = $state(false);
-	let lastSaved = $state('');
-	let hasUnsavedChanges = $state(false);
+let answer = $state("");
+let submittedAnswer = $state("");
+let saving = $state(false);
+let _lastSaved = $state("");
+let _hasUnsavedChanges = $state(false);
 
-	// Track answers per question in localStorage
-	function getStorageKey(questionId: number): string {
-		return `answer_${teamCode}_${questionId}`;
+// Track answers per question in localStorage
+function getStorageKey(questionId: number): string {
+	return `answer_${teamCode}_${questionId}`;
+}
+
+function saveAnswerLocally(questionId: number, text: string) {
+	if (browser && questionId) {
+		localStorage.setItem(getStorageKey(questionId), text);
+	}
+}
+
+function loadAnswerLocally(questionId: number): string {
+	if (browser && questionId) {
+		return localStorage.getItem(getStorageKey(questionId)) || "";
+	}
+	return "";
+}
+
+function clearLocalAnswer(questionId: number) {
+	if (browser && questionId) {
+		localStorage.removeItem(getStorageKey(questionId));
+	}
+}
+
+onMount(() => {
+	if (!browser) return;
+
+	const savedCode = localStorage.getItem("teamCode");
+	const savedName = localStorage.getItem("teamName");
+
+	if (!savedCode) {
+		goto("/");
+		return;
 	}
 
-	function saveAnswerLocally(questionId: number, text: string) {
-		if (browser && questionId) {
-			localStorage.setItem(getStorageKey(questionId), text);
-		}
-	}
+	teamCode = savedCode;
+	teamName = savedName || "Team";
 
-	function loadAnswerLocally(questionId: number): string {
-		if (browser && questionId) {
-			return localStorage.getItem(getStorageKey(questionId)) || '';
-		}
-		return '';
-	}
+	// Connect to socket
+	socket = createSocket();
+	if (!socket) return;
 
-	function clearLocalAnswer(questionId: number) {
-		if (browser && questionId) {
-			localStorage.removeItem(getStorageKey(questionId));
-		}
-	}
-
-	onMount(() => {
-		if (!browser) return;
-
-		const savedCode = localStorage.getItem('teamCode');
-		const savedName = localStorage.getItem('teamName');
-
-		if (!savedCode) {
-			goto('/');
-			return;
-		}
-
-		teamCode = savedCode;
-		teamName = savedName || 'Team';
-
-		// Connect to socket
-		socket = createSocket();
-		if (!socket) return;
-
-		socket.on('connect', () => {
-			connected = true;
-			// Authenticate with team code
-			socket?.emit('join-team', teamCode, (response) => {
-				if (!response.success) {
-					localStorage.removeItem('teamCode');
-					localStorage.removeItem('teamName');
-					goto('/');
-				} else if (response.team) {
-					teamName = response.team.name;
-					localStorage.setItem('teamName', teamName);
-				}
-			});
-		});
-
-		socket.on('disconnect', () => {
-			connected = false;
-		});
-
-		socket.on('quiz-state', (state) => {
-			quizState = state;
-			// Load answer: prioritize server-saved answer, then local draft
-			if (state.myAnswer !== null) {
-				answer = state.myAnswer;
-				submittedAnswer = state.myAnswer;
-				lastSaved = 'Submitted';
-			} else if (state.activeQuestion) {
-				const localAnswer = loadAnswerLocally(state.activeQuestion.id);
-				answer = localAnswer;
-				submittedAnswer = '';
+	socket.on("connect", () => {
+		_connected = true;
+		// Authenticate with team code
+		socket?.emit("join-team", teamCode, (response) => {
+			if (!response.success) {
+				localStorage.removeItem("teamCode");
+				localStorage.removeItem("teamName");
+				goto("/");
+			} else if (response.team) {
+				teamName = response.team.name;
+				localStorage.setItem("teamName", teamName);
 			}
 		});
+	});
 
-		socket.on('question-active', (question) => {
-			quizState = {
-				activeQuestion: question,
-				myAnswer: null,
-				questionLocked: false
-			};
-			// Load any locally saved draft for this question
-			const localAnswer = loadAnswerLocally(question.id);
+	socket.on("disconnect", () => {
+		_connected = false;
+	});
+
+	socket.on("quiz-state", (state) => {
+		quizState = state;
+		// Load answer: prioritize server-saved answer, then local draft
+		if (state.myAnswer !== null) {
+			answer = state.myAnswer;
+			submittedAnswer = state.myAnswer;
+			_lastSaved = "Submitted";
+		} else if (state.activeQuestion) {
+			const localAnswer = loadAnswerLocally(state.activeQuestion.id);
 			answer = localAnswer;
-			submittedAnswer = '';
-			lastSaved = '';
-		});
-
-		socket.on('question-closed', (questionId) => {
-			if (quizState.activeQuestion?.id === questionId) {
-				quizState = { ...quizState, questionLocked: true };
-			}
-		});
-
-		socket.on('error', (message) => {
-			console.error('Socket error:', message);
-		});
-
-		// Handle visibility change - request fresh state when tab becomes visible
-		const handleVisibilityChange = () => {
-			if (document.visibilityState === 'visible' && socket?.connected) {
-				socket.emit('get-state');
-			}
-		};
-		document.addEventListener('visibilitychange', handleVisibilityChange);
-
-		return () => {
-			document.removeEventListener('visibilitychange', handleVisibilityChange);
-		};
+			submittedAnswer = "";
+		}
 	});
 
-	onDestroy(() => {
-		socket?.disconnect();
+	socket.on("question-active", (question) => {
+		quizState = {
+			activeQuestion: question,
+			myAnswer: null,
+			questionLocked: false,
+		};
+		// Load any locally saved draft for this question
+		const localAnswer = loadAnswerLocally(question.id);
+		answer = localAnswer;
+		submittedAnswer = "";
+		_lastSaved = "";
 	});
 
-	function submitAnswer() {
-		if (!quizState.activeQuestion || quizState.questionLocked || !socket) return;
+	socket.on("question-closed", (questionId) => {
+		if (quizState.activeQuestion?.id === questionId) {
+			quizState = { ...quizState, questionLocked: true };
+		}
+	});
 
-		saving = true;
-		const questionId = quizState.activeQuestion.id;
-		const submittedText = answer;
+	socket.on("error", (message) => {
+		console.error("Socket error:", message);
+	});
 
-		socket.emit('submit-answer', {
+	// Handle visibility change - request fresh state when tab becomes visible
+	const handleVisibilityChange = () => {
+		if (document.visibilityState === "visible" && socket?.connected) {
+			socket.emit("get-state");
+		}
+	};
+	document.addEventListener("visibilitychange", handleVisibilityChange);
+
+	return () => {
+		document.removeEventListener("visibilitychange", handleVisibilityChange);
+	};
+});
+
+onDestroy(() => {
+	socket?.disconnect();
+});
+
+function _submitAnswer() {
+	if (!quizState.activeQuestion || quizState.questionLocked || !socket) return;
+
+	saving = true;
+	const questionId = quizState.activeQuestion.id;
+	const submittedText = answer;
+
+	socket.emit(
+		"submit-answer",
+		{
 			questionId,
-			text: submittedText
-		}, (response) => {
+			text: submittedText,
+		},
+		(response) => {
 			saving = false;
 			if (response?.success) {
-				lastSaved = new Date().toLocaleTimeString();
+				_lastSaved = new Date().toLocaleTimeString();
 				submittedAnswer = submittedText;
-				hasUnsavedChanges = false;
+				_hasUnsavedChanges = false;
 				// Clear local draft since it's now submitted
 				clearLocalAnswer(questionId);
 			} else {
 				// Show error - answer wasn't saved
-				console.error('Failed to submit answer:', response?.error);
+				console.error("Failed to submit answer:", response?.error);
 				// Keep hasUnsavedChanges true so user knows to retry
 			}
-		});
+		},
+	);
 
-		// Fallback timeout in case server doesn't respond
-		setTimeout(() => {
-			if (saving) {
-				saving = false;
-				console.warn('Answer submission timed out');
-			}
-		}, 5000);
-	}
-
-	function leaveQuiz() {
-		localStorage.removeItem('teamCode');
-		localStorage.removeItem('teamName');
-		socket?.disconnect();
-		goto('/');
-	}
-
-	// Auto-save to localStorage only (not to server)
-	$effect(() => {
-		if (quizState.activeQuestion && !quizState.questionLocked) {
-			saveAnswerLocally(quizState.activeQuestion.id, answer);
-			// Mark as having unsaved changes if answer differs from last submitted
-			hasUnsavedChanges = answer !== submittedAnswer;
+	// Fallback timeout in case server doesn't respond
+	setTimeout(() => {
+		if (saving) {
+			saving = false;
+			console.warn("Answer submission timed out");
 		}
-	});
+	}, 5000);
+}
+
+function _leaveQuiz() {
+	localStorage.removeItem("teamCode");
+	localStorage.removeItem("teamName");
+	socket?.disconnect();
+	goto("/");
+}
+
+// Auto-save to localStorage only (not to server)
+$effect(() => {
+	if (quizState.activeQuestion && !quizState.questionLocked) {
+		saveAnswerLocally(quizState.activeQuestion.id, answer);
+		// Mark as having unsaved changes if answer differs from last submitted
+		_hasUnsavedChanges = answer !== submittedAnswer;
+	}
+});
 </script>
 
 <div class="container" style="max-width: 600px; padding-top: 2rem;">

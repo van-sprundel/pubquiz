@@ -1,6 +1,6 @@
-import { json } from '@sveltejs/kit';
-import type { RequestHandler } from './$types';
-import { generateToken, validatePassword } from '$lib/admin-auth';
+import { json } from "@sveltejs/kit";
+import { generateToken, validatePassword } from "$lib/admin-auth";
+import type { RequestHandler } from "./$types";
 
 export const POST: RequestHandler = async ({ request }) => {
 	const { password } = await request.json();

@@ -1,644 +1,766 @@
 <script lang="ts">
-	import { goto } from '$app/navigation';
-	import { browser } from '$app/environment';
-	import { onMount, onDestroy } from 'svelte';
-	import type { Socket } from 'socket.io-client';
-	import type { ServerToClientEvents, ClientToServerEvents } from '$lib/socket-types';
-	import { createSocket } from '$lib/socket-client';
+import type { Socket } from "socket.io-client";
+import { onDestroy, onMount } from "svelte";
+import { browser } from "$app/environment";
+import { goto } from "$app/navigation";
+import { createSocket } from "$lib/socket-client";
+import type {
+	ClientToServerEvents,
+	ServerToClientEvents,
+} from "$lib/socket-types";
 
-	interface Team {
-		id: number;
-		name: string;
-		code: string;
+interface Team {
+	id: number;
+	name: string;
+	code: string;
+}
+
+interface Question {
+	id: number;
+	round_id: number;
+	text: string;
+	max_points: number;
+	order_num: number;
+	status: "pending" | "active" | "closed";
+}
+
+interface Round {
+	id: number;
+	name: string;
+	order_num: number;
+	questions: Question[];
+}
+
+interface Answer {
+	id: number;
+	question_id: number;
+	team_id: number;
+	team_name: string;
+	text: string;
+	points: number | null;
+	grading: "correct" | "wrong" | "partial" | null;
+}
+
+interface ScoreboardEntry {
+	team_id: number;
+	team_name: string;
+	total_points: number;
+}
+
+let socket: Socket<ServerToClientEvents, ClientToServerEvents> | null = null;
+let token = $state("");
+const _activeTab = $state<"teams" | "rounds" | "live" | "scoreboard">("teams");
+
+// Data
+let _teams = $state<Team[]>([]);
+let rounds = $state<Round[]>([]);
+let _scoreboard = $state<ScoreboardEntry[]>([]);
+let _currentAnswers = $state<Answer[]>([]);
+
+// Quiz state
+let activeQuestionId = $state<number | null>(null);
+let connectedTeams = $state<Set<number>>(new Set());
+
+// Lookup maps for O(1) access
+let questionMap = $state<Map<number, Question>>(new Map());
+let roundMap = $state<Map<number, Round>>(new Map());
+
+// Forms
+let newTeamName = $state("");
+let newRoundName = $state("");
+let editingRoundId = $state<number | null>(null);
+let editingRoundName = $state("");
+
+// Question form
+const selectedRoundId = $state<number | null>(null);
+let newQuestionText = $state("");
+let newQuestionPoints = $state(1);
+
+let adminPassword = $state("");
+
+// TODO if token expires redirect to login, dont keep alive i guess. this defeats the purpose of a JWT
+async function reAuthenticate(): Promise<boolean> {
+	const savedPassword = localStorage.getItem("adminPassword");
+	if (!savedPassword) return false;
+
+	try {
+		const response = await fetch("/api/admin/auth", {
+			method: "POST",
+			headers: { "Content-Type": "application/json" },
+			body: JSON.stringify({ password: savedPassword }),
+		});
+		const data = await response.json();
+		if (data.success) {
+			token = data.token;
+			localStorage.setItem("adminToken", data.token);
+			return true;
+		}
+	} catch (e) {
+		console.error("Re-auth failed:", e);
+	}
+	return false;
+}
+
+onMount(async () => {
+	if (!browser) return;
+
+	const isAdmin = localStorage.getItem("isAdmin");
+	const savedToken = localStorage.getItem("adminToken");
+	const savedPassword = localStorage.getItem("adminPassword");
+
+	if (isAdmin !== "true" || !savedToken || !savedPassword) {
+		goto("/admin");
+		return;
 	}
 
-	interface Question {
-		id: number;
-		round_id: number;
-		text: string;
-		max_points: number;
-		order_num: number;
-		status: 'pending' | 'active' | 'closed';
-	}
+	token = savedToken;
+	adminPassword = savedPassword;
 
-	interface Round {
-		id: number;
-		name: string;
-		order_num: number;
-		questions: Question[];
-	}
-
-	interface Answer {
-		id: number;
-		question_id: number;
-		team_id: number;
-		team_name: string;
-		text: string;
-		points: number | null;
-		grading: 'correct' | 'wrong' | 'partial' | null;
-	}
-
-	interface ScoreboardEntry {
-		team_id: number;
-		team_name: string;
-		total_points: number;
-	}
-
-	let socket: Socket<ServerToClientEvents, ClientToServerEvents> | null = null;
-	let token = $state('');
-	let activeTab = $state<'teams' | 'rounds' | 'live' | 'scoreboard'>('teams');
-
-	// Data
-	let teams = $state<Team[]>([]);
-	let rounds = $state<Round[]>([]);
-	let scoreboard = $state<ScoreboardEntry[]>([]);
-	let currentAnswers = $state<Answer[]>([]);
-
-	// Quiz state
-	let activeQuestionId = $state<number | null>(null);
-	let connectedTeams = $state<Set<number>>(new Set());
-
-	// Lookup maps for O(1) access
-	let questionMap = $state<Map<number, Question>>(new Map());
-	let roundMap = $state<Map<number, Round>>(new Map());
-
-	// Forms
-	let newTeamName = $state('');
-	let newRoundName = $state('');
-	let editingRoundId = $state<number | null>(null);
-	let editingRoundName = $state('');
-
-	// Question form
-	let selectedRoundId = $state<number | null>(null);
-	let newQuestionText = $state('');
-	let newQuestionPoints = $state(1);
-
-	let adminPassword = $state('');
-
-    // TODO if token expires redirect to login, dont keep alive i guess. this defeats the purpose of a JWT
-	async function reAuthenticate(): Promise<boolean> {
-		const savedPassword = localStorage.getItem('adminPassword');
-		if (!savedPassword) return false;
-
-		try {
-			const response = await fetch('/api/admin/auth', {
-				method: 'POST',
-				headers: { 'Content-Type': 'application/json' },
-				body: JSON.stringify({ password: savedPassword })
-			});
-			const data = await response.json();
-			if (data.success) {
-				token = data.token;
-				localStorage.setItem('adminToken', data.token);
-				return true;
+	// Test if token is still valid, re-authenticate if not
+	try {
+		const testResponse = await fetch("/api/admin/teams", {
+			headers: { Authorization: `Bearer ${token}` },
+		});
+		if (testResponse.status === 401) {
+			// Token expired (server restarted), try to re-authenticate
+			const reAuthed = await reAuthenticate();
+			if (!reAuthed) {
+				localStorage.removeItem("isAdmin");
+				localStorage.removeItem("adminToken");
+				localStorage.removeItem("adminPassword");
+				goto("/admin");
+				return;
 			}
-		} catch (e) {
-			console.error('Re-auth failed:', e);
 		}
-		return false;
+	} catch (e) {
+		console.error("Token validation failed:", e);
 	}
 
-	onMount(async () => {
-		if (!browser) return;
+	// Connect socket for real-time updates
+	socket = createSocket();
+	if (!socket) return;
 
-		const isAdmin = localStorage.getItem('isAdmin');
-		const savedToken = localStorage.getItem('adminToken');
-		const savedPassword = localStorage.getItem('adminPassword');
-
-		if (isAdmin !== 'true' || !savedToken || !savedPassword) {
-			goto('/admin');
-			return;
-		}
-
-		token = savedToken;
-		adminPassword = savedPassword;
-
-		// Test if token is still valid, re-authenticate if not
-		try {
-			const testResponse = await fetch('/api/admin/teams', {
-				headers: { 'Authorization': `Bearer ${token}` }
-			});
-			if (testResponse.status === 401) {
-				// Token expired (server restarted), try to re-authenticate
-				const reAuthed = await reAuthenticate();
-				if (!reAuthed) {
-					localStorage.removeItem('isAdmin');
-					localStorage.removeItem('adminToken');
-					localStorage.removeItem('adminPassword');
-					goto('/admin');
-					return;
-				}
-			}
-		} catch (e) {
-			console.error('Token validation failed:', e);
-		}
-
-		// Connect socket for real-time updates
-		socket = createSocket();
-		if (!socket) return;
-
-		socket.on('connect', () => {
-			socket?.emit('admin-auth', adminPassword, (success: boolean) => {
-				if (!success) {
-					console.error('Socket admin auth failed');
-				}
-			});
-		});
-
-		socket.on('team-joined', (team) => {
-			connectedTeams = new Set([...connectedTeams, team.id]);
-		});
-
-		socket.on('team-left', (teamId) => {
-			connectedTeams = new Set([...connectedTeams].filter(id => id !== teamId));
-		});
-
-		socket.on('answers-updated', async (questionId) => {
-			if (activeQuestionId === questionId) {
-				await loadAnswers(questionId);
+	socket.on("connect", () => {
+		socket?.emit("admin-auth", adminPassword, (success: boolean) => {
+			if (!success) {
+				console.error("Socket admin auth failed");
 			}
 		});
-
-		// Load initial data
-		await Promise.all([loadTeams(), loadRounds(), loadScoreboard(), loadQuizState()]);
 	});
 
-	onDestroy(() => {
-		socket?.disconnect();
+	socket.on("team-joined", (team) => {
+		connectedTeams = new Set([...connectedTeams, team.id]);
 	});
 
-	async function apiCall(endpoint: string, options: RequestInit = {}) {
-		const response = await fetch(endpoint, {
-			...options,
-			headers: {
-				'Content-Type': 'application/json',
-				'Authorization': `Bearer ${token}`,
-				...options.headers
-			}
-		});
-		return response.json();
-	}
+	socket.on("team-left", (teamId) => {
+		connectedTeams = new Set([...connectedTeams].filter((id) => id !== teamId));
+	});
 
-	async function loadTeams() {
-		teams = await apiCall('/api/admin/teams');
-	}
-
-	async function loadRounds() {
-		rounds = await apiCall('/api/admin/rounds');
-		// Build lookup maps for O(1) access
-		const newQuestionMap = new Map<number, Question>();
-		const newRoundMap = new Map<number, Round>();
-		for (const round of rounds) {
-			newRoundMap.set(round.id, round);
-			for (const question of round.questions) {
-				newQuestionMap.set(question.id, question);
-			}
+	socket.on("answers-updated", async (questionId) => {
+		if (activeQuestionId === questionId) {
+			await loadAnswers(questionId);
 		}
-		questionMap = newQuestionMap;
-		roundMap = newRoundMap;
-	}
+	});
 
-	async function loadScoreboard() {
-		scoreboard = await apiCall('/api/admin/quiz?action=scoreboard');
-	}
+	// Load initial data
+	await Promise.all([
+		loadTeams(),
+		loadRounds(),
+		loadScoreboard(),
+		loadQuizState(),
+	]);
+});
 
-	async function loadQuizState() {
-		const state = await apiCall('/api/admin/quiz');
-		activeQuestionId = state.active_question_id;
-	}
+onDestroy(() => {
+	socket?.disconnect();
+});
 
-	async function loadAnswers(questionId: number) {
-		currentAnswers = await apiCall(`/api/admin/quiz?action=answers&questionId=${questionId}`);
-	}
+async function apiCall(endpoint: string, options: RequestInit = {}) {
+	const response = await fetch(endpoint, {
+		...options,
+		headers: {
+			"Content-Type": "application/json",
+			Authorization: `Bearer ${token}`,
+			...options.headers,
+		},
+	});
+	return response.json();
+}
 
-	// Team management
-	async function addTeam() {
-		if (!newTeamName.trim()) return;
-		await apiCall('/api/admin/teams', {
-			method: 'POST',
-			body: JSON.stringify({ name: newTeamName.trim() })
-		});
-		newTeamName = '';
-		await loadTeams();
-	}
+async function loadTeams() {
+	_teams = await apiCall("/api/admin/teams");
+}
 
-	async function removeTeam(id: number) {
-		if (!confirm('Are you sure you want to delete this team?')) return;
-		await apiCall('/api/admin/teams', {
-			method: 'DELETE',
-			body: JSON.stringify({ id })
-		});
-		await loadTeams();
-	}
-
-	// Round management
-	async function addRound() {
-		if (!newRoundName.trim()) return;
-		await apiCall('/api/admin/rounds', {
-			method: 'POST',
-			body: JSON.stringify({ name: newRoundName.trim() })
-		});
-		newRoundName = '';
-		await loadRounds();
-	}
-
-	async function saveRoundName() {
-		if (!editingRoundId || !editingRoundName.trim()) return;
-		await apiCall('/api/admin/rounds', {
-			method: 'PUT',
-			body: JSON.stringify({ id: editingRoundId, name: editingRoundName.trim() })
-		});
-		editingRoundId = null;
-		editingRoundName = '';
-		await loadRounds();
-	}
-
-	async function removeRound(id: number) {
-		if (!confirm('Are you sure you want to delete this round and all its questions?')) return;
-		await apiCall('/api/admin/rounds', {
-			method: 'DELETE',
-			body: JSON.stringify({ id })
-		});
-		await loadRounds();
-	}
-
-	// Question management
-	async function addQuestion() {
-		if (!selectedRoundId || !newQuestionText.trim()) return;
-		await apiCall('/api/admin/questions', {
-			method: 'POST',
-			body: JSON.stringify({
-				roundId: selectedRoundId,
-				text: newQuestionText.trim(),
-				maxPoints: newQuestionPoints
-			})
-		});
-		newQuestionText = '';
-		newQuestionPoints = 1;
-		await loadRounds();
-	}
-
-	async function removeQuestion(id: number) {
-		if (!confirm('Are you sure you want to delete this question?')) return;
-		await apiCall('/api/admin/questions', {
-			method: 'DELETE',
-			body: JSON.stringify({ id })
-		});
-		await loadRounds();
-	}
-
-	// Quiz control
-	async function startQuestion(questionId: number) {
-		await apiCall('/api/admin/quiz', {
-			method: 'POST',
-			body: JSON.stringify({ action: 'start-question', questionId })
-		});
-		activeQuestionId = questionId;
-		await loadAnswers(questionId);
-		await loadRounds();
-	}
-
-	async function closeQuestion(questionId: number) {
-		await apiCall('/api/admin/quiz', {
-			method: 'POST',
-			body: JSON.stringify({ action: 'close-question', questionId })
-		});
-		await loadRounds();
-	}
-
-	async function endQuiz() {
-		await apiCall('/api/admin/quiz', {
-			method: 'POST',
-			body: JSON.stringify({ action: 'end-quiz' })
-		});
-		activeQuestionId = null;
-		await loadRounds();
-	}
-
-	// Grading
-	async function gradeAnswer(answerId: number, grading: 'correct' | 'wrong' | 'partial', points: number) {
-		await apiCall('/api/admin/quiz', {
-			method: 'POST',
-			body: JSON.stringify({ action: 'grade-answer', answerId, grading, points })
-		});
-		if (activeQuestionId) {
-			await loadAnswers(activeQuestionId);
+async function loadRounds() {
+	rounds = await apiCall("/api/admin/rounds");
+	// Build lookup maps for O(1) access
+	const newQuestionMap = new Map<number, Question>();
+	const newRoundMap = new Map<number, Round>();
+	for (const round of rounds) {
+		newRoundMap.set(round.id, round);
+		for (const question of round.questions) {
+			newQuestionMap.set(question.id, question);
 		}
-		await loadScoreboard();
 	}
+	questionMap = newQuestionMap;
+	roundMap = newRoundMap;
+}
 
-	function logout() {
-		localStorage.removeItem('isAdmin');
-		localStorage.removeItem('adminToken');
-		localStorage.removeItem('adminPassword');
-		socket?.disconnect();
-		goto('/admin');
-	}
+async function loadScoreboard() {
+	_scoreboard = await apiCall("/api/admin/quiz?action=scoreboard");
+}
 
-	function getActiveQuestion(): Question | null {
-		if (!activeQuestionId) return null;
-		return questionMap.get(activeQuestionId) || null;
-	}
+async function loadQuizState() {
+	const state = await apiCall("/api/admin/quiz");
+	activeQuestionId = state.active_question_id;
+}
 
-	function getActiveRound(): Round | null {
-		const question = getActiveQuestion();
-		if (!question) return null;
-		return roundMap.get(question.round_id) || null;
-	}
+async function loadAnswers(questionId: number) {
+	_currentAnswers = await apiCall(
+		`/api/admin/quiz?action=answers&questionId=${questionId}`,
+	);
+}
 
-	function getQuestionIndex(questionId: number): number {
-		const question = questionMap.get(questionId);
-		if (!question) return -1;
-		const round = roundMap.get(question.round_id);
-		if (!round) return -1;
-		return round.questions.findIndex(q => q.id === questionId);
+// Team management
+async function _addTeam() {
+	if (!newTeamName.trim()) return;
+	await apiCall("/api/admin/teams", {
+		method: "POST",
+		body: JSON.stringify({ name: newTeamName.trim() }),
+	});
+	newTeamName = "";
+	await loadTeams();
+}
+
+async function _removeTeam(id: number) {
+	if (!confirm("Are you sure you want to delete this team?")) return;
+	await apiCall("/api/admin/teams", {
+		method: "DELETE",
+		body: JSON.stringify({ id }),
+	});
+	await loadTeams();
+}
+
+// Round management
+async function _addRound() {
+	if (!newRoundName.trim()) return;
+	await apiCall("/api/admin/rounds", {
+		method: "POST",
+		body: JSON.stringify({ name: newRoundName.trim() }),
+	});
+	newRoundName = "";
+	await loadRounds();
+}
+
+async function _saveRoundName() {
+	if (!editingRoundId || !editingRoundName.trim()) return;
+	await apiCall("/api/admin/rounds", {
+		method: "PUT",
+		body: JSON.stringify({
+			id: editingRoundId,
+			name: editingRoundName.trim(),
+		}),
+	});
+	editingRoundId = null;
+	editingRoundName = "";
+	await loadRounds();
+}
+
+async function _removeRound(id: number) {
+	if (
+		!confirm(
+			"Are you sure you want to delete this round and all its questions?",
+		)
+	)
+		return;
+	await apiCall("/api/admin/rounds", {
+		method: "DELETE",
+		body: JSON.stringify({ id }),
+	});
+	await loadRounds();
+}
+
+// Question management
+async function _addQuestion() {
+	if (!selectedRoundId || !newQuestionText.trim()) return;
+	await apiCall("/api/admin/questions", {
+		method: "POST",
+		body: JSON.stringify({
+			roundId: selectedRoundId,
+			text: newQuestionText.trim(),
+			maxPoints: newQuestionPoints,
+		}),
+	});
+	newQuestionText = "";
+	newQuestionPoints = 1;
+	await loadRounds();
+}
+
+async function _removeQuestion(id: number) {
+	if (!confirm("Are you sure you want to delete this question?")) return;
+	await apiCall("/api/admin/questions", {
+		method: "DELETE",
+		body: JSON.stringify({ id }),
+	});
+	await loadRounds();
+}
+
+// Quiz control
+async function _startQuestion(questionId: number) {
+	await apiCall("/api/admin/quiz", {
+		method: "POST",
+		body: JSON.stringify({ action: "start-question", questionId }),
+	});
+	activeQuestionId = questionId;
+	await loadAnswers(questionId);
+	await loadRounds();
+}
+
+async function _closeQuestion(questionId: number) {
+	await apiCall("/api/admin/quiz", {
+		method: "POST",
+		body: JSON.stringify({ action: "close-question", questionId }),
+	});
+	await loadRounds();
+}
+
+async function _endQuiz() {
+	await apiCall("/api/admin/quiz", {
+		method: "POST",
+		body: JSON.stringify({ action: "end-quiz" }),
+	});
+	activeQuestionId = null;
+	await loadRounds();
+}
+
+// Grading
+async function _gradeAnswer(
+	answerId: number,
+	grading: "correct" | "wrong" | "partial",
+	points: number,
+) {
+	await apiCall("/api/admin/quiz", {
+		method: "POST",
+		body: JSON.stringify({
+			action: "grade-answer",
+			answerId,
+			grading,
+			points,
+		}),
+	});
+	if (activeQuestionId) {
+		await loadAnswers(activeQuestionId);
 	}
+	await loadScoreboard();
+}
+
+function _logout() {
+	localStorage.removeItem("isAdmin");
+	localStorage.removeItem("adminToken");
+	localStorage.removeItem("adminPassword");
+	socket?.disconnect();
+	goto("/admin");
+}
+
+function getActiveQuestion(): Question | null {
+	if (!activeQuestionId) return null;
+	return questionMap.get(activeQuestionId) || null;
+}
+
+function _getActiveRound(): Round | null {
+	const question = getActiveQuestion();
+	if (!question) return null;
+	return roundMap.get(question.round_id) || null;
+}
+
+function _getQuestionIndex(questionId: number): number {
+	const question = questionMap.get(questionId);
+	if (!question) return -1;
+	const round = roundMap.get(question.round_id);
+	if (!round) return -1;
+	return round.questions.findIndex((q) => q.id === questionId);
+}
 </script>
 
 <div class="container">
-	<div class="flex justify-between items-center mb-2">
-		<h1>Quiz Admin</h1>
-		<button class="small secondary" onclick={logout}>Logout</button>
-	</div>
+    <div class="flex justify-between items-center mb-2">
+        <h1>Quiz Admin</h1>
+        <button class="small secondary" onclick={logout}>Logout</button>
+    </div>
 
-	<div class="tabs">
-		<button class="tab" class:active={activeTab === 'teams'} onclick={() => activeTab = 'teams'}>
-			Teams ({teams.length})
-		</button>
-		<button class="tab" class:active={activeTab === 'rounds'} onclick={() => activeTab = 'rounds'}>
-			Rounds & Questions
-		</button>
-		<button class="tab" class:active={activeTab === 'live'} onclick={() => activeTab = 'live'}>
-			Live Quiz
-		</button>
-		<button class="tab" class:active={activeTab === 'scoreboard'} onclick={() => activeTab = 'scoreboard'}>
-			Scoreboard
-		</button>
-	</div>
+    <div class="tabs">
+        <button
+            class="tab"
+            class:active={activeTab === "teams"}
+            onclick={() => (activeTab = "teams")}
+        >
+            Teams ({teams.length})
+        </button>
+        <button
+            class="tab"
+            class:active={activeTab === "rounds"}
+            onclick={() => (activeTab = "rounds")}
+        >
+            Rounds & Questions
+        </button>
+        <button
+            class="tab"
+            class:active={activeTab === "live"}
+            onclick={() => (activeTab = "live")}
+        >
+            Live Quiz
+        </button>
+        <button
+            class="tab"
+            class:active={activeTab === "scoreboard"}
+            onclick={() => (activeTab = "scoreboard")}
+        >
+            Scoreboard
+        </button>
+    </div>
 
-	{#if activeTab === 'teams'}
-		<div class="card">
-			<h2>Add Team</h2>
-			<div class="flex gap-sm">
-				<input
-					type="text"
-					placeholder="Team name"
-					bind:value={newTeamName}
-					onkeydown={(e) => e.key === 'Enter' && addTeam()}
-				/>
-				<button onclick={addTeam}>Add</button>
-			</div>
-		</div>
+    {#if activeTab === "teams"}
+        <div class="card">
+            <h2>Add Team</h2>
+            <div class="flex gap-sm">
+                <input
+                    type="text"
+                    placeholder="Team name"
+                    bind:value={newTeamName}
+                    onkeydown={(e) => e.key === "Enter" && addTeam()}
+                />
+                <button onclick={addTeam}>Add</button>
+            </div>
+        </div>
 
-		<div class="card">
-			<h2>Teams</h2>
-			{#if teams.length === 0}
-				<p class="text-muted">No teams yet. Add one above!</p>
-			{:else}
-				<div class="answer-grid">
-					{#each teams as team}
-						<div class="answer-item">
-							<div class="team-name">
-								{team.name}
-								{#if connectedTeams.has(team.id)}
-									<span class="status-dot connected" title="Connected"></span>
-								{/if}
-							</div>
-							<div class="answer-text" style="font-family: monospace; font-size: 1.25rem;">
-								Code: {team.code}
-							</div>
-							<div class="grading-buttons">
-								<button class="small danger" onclick={() => removeTeam(team.id)}>Delete</button>
-							</div>
-						</div>
-					{/each}
-				</div>
-			{/if}
-		</div>
-	{/if}
+        <div class="card">
+            <h2>Teams</h2>
+            {#if teams.length === 0}
+                <p class="text-muted">No teams yet. Add one above!</p>
+            {:else}
+                <div class="answer-grid">
+                    {#each teams as team}
+                        <div class="answer-item">
+                            <div class="team-name">
+                                {team.name}
+                                {#if connectedTeams.has(team.id)}
+                                    <span
+                                        class="status-dot connected"
+                                        title="Connected"
+                                    ></span>
+                                {/if}
+                            </div>
+                            <div
+                                class="answer-text"
+                                style="font-family: monospace; font-size: 1.25rem;"
+                            >
+                                Code: {team.code}
+                            </div>
+                            <div class="grading-buttons">
+                                <button
+                                    class="small danger"
+                                    onclick={() => removeTeam(team.id)}
+                                    >Delete</button
+                                >
+                            </div>
+                        </div>
+                    {/each}
+                </div>
+            {/if}
+        </div>
+    {/if}
 
-	{#if activeTab === 'rounds'}
-		<div class="card">
-			<h2>Add Round</h2>
-			<div class="flex gap-sm">
-				<input
-					type="text"
-					placeholder="Round name (e.g., General Knowledge)"
-					bind:value={newRoundName}
-					onkeydown={(e) => e.key === 'Enter' && addRound()}
-				/>
-				<button onclick={addRound}>Add Round</button>
-			</div>
-		</div>
+    {#if activeTab === "rounds"}
+        <div class="card">
+            <h2>Add Round</h2>
+            <div class="flex gap-sm">
+                <input
+                    type="text"
+                    placeholder="Round name (e.g., General Knowledge)"
+                    bind:value={newRoundName}
+                    onkeydown={(e) => e.key === "Enter" && addRound()}
+                />
+                <button onclick={addRound}>Add Round</button>
+            </div>
+        </div>
 
-		{#if rounds.length > 0}
-			<div class="card">
-				<h2>Add Question</h2>
-				<div class="input-group">
-					<label for="round-select">Select Round</label>
-					<select id="round-select" bind:value={selectedRoundId}>
-						<option value={null}>-- Select a round --</option>
-						{#each rounds as round}
-							<option value={round.id}>{round.name}</option>
-						{/each}
-					</select>
-				</div>
-				<div class="flex gap-sm">
-					<input
-						type="text"
-						placeholder="Question text"
-						bind:value={newQuestionText}
-						style="flex: 1;"
-					/>
-					<input
-						type="number"
-						min="0.5"
-						max="10"
-						step="0.5"
-						bind:value={newQuestionPoints}
-						style="width: 80px;"
-						title="Max points"
-					/>
-					<button onclick={addQuestion} disabled={!selectedRoundId}>Add</button>
-				</div>
-			</div>
-		{/if}
+        {#if rounds.length > 0}
+            <div class="card">
+                <h2>Add Question</h2>
+                <div class="input-group">
+                    <label for="round-select">Select Round</label>
+                    <select id="round-select" bind:value={selectedRoundId}>
+                        <option value={null}>-- Select a round --</option>
+                        {#each rounds as round}
+                            <option value={round.id}>{round.name}</option>
+                        {/each}
+                    </select>
+                </div>
+                <div class="flex gap-sm">
+                    <input
+                        type="text"
+                        placeholder="Question text"
+                        bind:value={newQuestionText}
+                        style="flex: 1;"
+                    />
+                    <input
+                        type="number"
+                        min="0.5"
+                        max="10"
+                        step="0.5"
+                        bind:value={newQuestionPoints}
+                        style="width: 80px;"
+                        title="Max points"
+                    />
+                    <button onclick={addQuestion} disabled={!selectedRoundId}
+                        >Add</button
+                    >
+                </div>
+            </div>
+        {/if}
 
-		{#each rounds as round}
-			<div class="card">
-				<div class="flex justify-between items-center mb-1">
-					{#if editingRoundId === round.id}
-						<div class="flex gap-sm" style="flex: 1;">
-							<input
-								type="text"
-								bind:value={editingRoundName}
-								onkeydown={(e) => e.key === 'Enter' && saveRoundName()}
-							/>
-							<button class="small" onclick={saveRoundName}>Save</button>
-							<button class="small secondary" onclick={() => { editingRoundId = null; }}>Cancel</button>
-						</div>
-					{:else}
-						<h3>{round.name}</h3>
-						<div class="flex gap-sm">
-							<button class="small secondary" onclick={() => { editingRoundId = round.id; editingRoundName = round.name; }}>
-								Edit
-							</button>
-							<button class="small danger" onclick={() => removeRound(round.id)}>Delete</button>
-						</div>
-					{/if}
-				</div>
+        {#each rounds as round}
+            <div class="card">
+                <div class="flex justify-between items-center mb-1">
+                    {#if editingRoundId === round.id}
+                        <div class="flex gap-sm" style="flex: 1;">
+                            <input
+                                type="text"
+                                bind:value={editingRoundName}
+                                onkeydown={(e) =>
+                                    e.key === "Enter" && saveRoundName()}
+                            />
+                            <button class="small" onclick={saveRoundName}
+                                >Save</button
+                            >
+                            <button
+                                class="small secondary"
+                                onclick={() => {
+                                    editingRoundId = null;
+                                }}>Cancel</button
+                            >
+                        </div>
+                    {:else}
+                        <h3>{round.name}</h3>
+                        <div class="flex gap-sm">
+                            <button
+                                class="small secondary"
+                                onclick={() => {
+                                    editingRoundId = round.id;
+                                    editingRoundName = round.name;
+                                }}
+                            >
+                                Edit
+                            </button>
+                            <button
+                                class="small danger"
+                                onclick={() => removeRound(round.id)}
+                                >Delete</button
+                            >
+                        </div>
+                    {/if}
+                </div>
 
-				{#if round.questions.length === 0}
-					<p class="text-muted">No questions in this round</p>
-				{:else}
-					<div class="answer-grid">
-						{#each round.questions as question, i}
-							<div class="answer-item">
-								<div class="team-name" style="min-width: 50px;">Q{i + 1}</div>
-								<div class="answer-text" style="flex: 1;">
-									{question.text}
-									<span class="text-muted">({question.max_points} pts)</span>
-								</div>
-								<div class="grading-buttons">
-									<span class="badge {question.status}">{question.status}</span>
-									<button class="small danger" onclick={() => removeQuestion(question.id)}>×</button>
-								</div>
-							</div>
-						{/each}
-					</div>
-				{/if}
-			</div>
-		{/each}
-	{/if}
+                {#if round.questions.length === 0}
+                    <p class="text-muted">No questions in this round</p>
+                {:else}
+                    <div class="answer-grid">
+                        {#each round.questions as question, i}
+                            <div class="answer-item">
+                                <div class="team-name" style="min-width: 50px;">
+                                    Q{i + 1}
+                                </div>
+                                <div class="answer-text" style="flex: 1;">
+                                    {question.text}
+                                    <span class="text-muted"
+                                        >({question.max_points} pts)</span
+                                    >
+                                </div>
+                                <div class="grading-buttons">
+                                    <span class="badge {question.status}"
+                                        >{question.status}</span
+                                    >
+                                    <button
+                                        class="small danger"
+                                        onclick={() =>
+                                            removeQuestion(question.id)}
+                                        >×</button
+                                    >
+                                </div>
+                            </div>
+                        {/each}
+                    </div>
+                {/if}
+            </div>
+        {/each}
+    {/if}
 
-	{#if activeTab === 'live'}
-		<div class="card">
-			<h2>Quiz Control</h2>
+    {#if activeTab === "live"}
+        <div class="card">
+            <h2>Quiz Control</h2>
 
-			{#if activeQuestionId}
-				{@const activeQuestion = getActiveQuestion()}
-				{@const activeRound = getActiveRound()}
-				<div class="mb-2">
-					<p class="text-muted mb-1">Currently Active:</p>
-					<p style="font-size: 1.25rem;">
-						<strong>{activeRound?.name}</strong> - Q{getQuestionIndex(activeQuestionId!) + 1}
-					</p>
-					<p>{activeQuestion?.text}</p>
-					<p class="text-muted">({activeQuestion?.max_points} points)</p>
-				</div>
+            {#if activeQuestionId}
+                {@const activeQuestion = getActiveQuestion()}
+                {@const activeRound = getActiveRound()}
+                <div class="mb-2">
+                    <p class="text-muted mb-1">Currently Active:</p>
+                    <p style="font-size: 1.25rem;">
+                        <strong>{activeRound?.name}</strong> - Q{getQuestionIndex(
+                            activeQuestionId!,
+                        ) + 1}
+                    </p>
+                    <p>{activeQuestion?.text}</p>
+                    <p class="text-muted">
+                        ({activeQuestion?.max_points} points)
+                    </p>
+                </div>
 
-				<div class="flex gap-sm mb-2">
-					{#if activeQuestion?.status === 'active'}
-						<button class="warning" onclick={() => closeQuestion(activeQuestionId!)}>
-							Close Question
-						</button>
-					{/if}
-					<button class="danger" onclick={endQuiz}>End Quiz / Clear</button>
-				</div>
-			{:else}
-				<p class="text-muted mb-2">No question is currently active. Select a question below to start.</p>
-			{/if}
-		</div>
+                <div class="flex gap-sm mb-2">
+                    {#if activeQuestion?.status === "active"}
+                        <button
+                            class="warning"
+                            onclick={() => closeQuestion(activeQuestionId!)}
+                        >
+                            Close Question
+                        </button>
+                    {/if}
+                    <button class="danger" onclick={endQuiz}
+                        >Clear Screen</button
+                    >
+                </div>
+            {:else}
+                <p class="text-muted mb-2">
+                    No question is currently active. Select a question below to
+                    start.
+                </p>
+            {/if}
+        </div>
 
-		<div class="card">
-			<h2>Select Question to Start</h2>
-			{#each rounds as round}
-				<h3 class="mt-2">{round.name}</h3>
-				<div class="flex flex-wrap gap-sm mt-1">
-					{#each round.questions as question, i}
-						<button
-							class="small {question.status === 'closed' ? 'secondary' : ''}"
-							class:success={question.id === activeQuestionId}
-							onclick={() => startQuestion(question.id)}
-							disabled={question.id === activeQuestionId && question.status === 'active'}
-						>
-							Q{i + 1}
-							{#if question.status === 'closed'}
-								✓
-							{/if}
-						</button>
-					{/each}
-				</div>
-			{/each}
-		</div>
+        <div class="card">
+            <h2>Select Question to Start</h2>
+            {#each rounds as round}
+                <h3 class="mt-2">{round.name}</h3>
+                <div class="flex flex-wrap gap-sm mt-1">
+                    {#each round.questions as question, i}
+                        <button
+                            class="small {question.status === 'closed'
+                                ? 'secondary'
+                                : ''}"
+                            class:success={question.id === activeQuestionId}
+                            onclick={() => startQuestion(question.id)}
+                            disabled={question.id === activeQuestionId &&
+                                question.status === "active"}
+                        >
+                            Q{i + 1}
+                            {#if question.status === "closed"}
+                                ✓
+                            {/if}
+                        </button>
+                    {/each}
+                </div>
+            {/each}
+        </div>
 
-		{#if activeQuestionId}
-			<div class="card">
-				<div class="flex justify-between items-center">
-					<h2>Answers</h2>
-					<button class="small secondary" onclick={() => loadAnswers(activeQuestionId!)}>
-						Refresh
-					</button>
-				</div>
+        {#if activeQuestionId}
+            <div class="card">
+                <div class="flex justify-between items-center">
+                    <h2>Answers</h2>
+                    <button
+                        class="small secondary"
+                        onclick={() => loadAnswers(activeQuestionId!)}
+                    >
+                        Refresh
+                    </button>
+                </div>
 
-				{#if currentAnswers.length === 0}
-					<p class="text-muted">No answers submitted yet</p>
-				{:else}
-					<div class="answer-grid mt-1">
-						{#each currentAnswers as answer}
-							{@const activeQuestion = getActiveQuestion()}
-							<div class="answer-item">
-								<div class="team-name">{answer.team_name}</div>
-								<div class="answer-text">{answer.text || '(no answer)'}</div>
-								<div class="grading-buttons">
-									<button
-										class="small {answer.grading === 'correct' ? 'success' : ''}"
-										onclick={() => gradeAnswer(answer.id, 'correct', activeQuestion?.max_points || 1)}
-										title="Correct"
-									>
-										✓
-									</button>
-									<button
-										class="small {answer.grading === 'wrong' ? 'danger' : ''}"
-										onclick={() => gradeAnswer(answer.id, 'wrong', 0)}
-										title="Wrong"
-									>
-										✗
-									</button>
-									<input
-										type="number"
-										class="points-input"
-										min="0"
-										max={activeQuestion?.max_points || 5}
-										step="0.5"
-										value={answer.points ?? ''}
-										placeholder="pts"
-										onchange={(e) => {
-											const pts = parseFloat((e.target as HTMLInputElement).value);
-											if (!isNaN(pts)) {
-												gradeAnswer(answer.id, 'partial', pts);
-											}
-										}}
-									/>
-								</div>
-							</div>
-						{/each}
-					</div>
-				{/if}
-			</div>
-		{/if}
-	{/if}
+                {#if currentAnswers.length === 0}
+                    <p class="text-muted">No answers submitted yet</p>
+                {:else}
+                    <div class="answer-grid mt-1">
+                        {#each currentAnswers as answer}
+                            {@const activeQuestion = getActiveQuestion()}
+                            <div class="answer-item">
+                                <div class="team-name">{answer.team_name}</div>
+                                <div class="answer-text">
+                                    {answer.text || "(no answer)"}
+                                </div>
+                                <div class="grading-buttons">
+                                    <button
+                                        class="small {answer.grading ===
+                                        'correct'
+                                            ? 'success'
+                                            : ''}"
+                                        onclick={() =>
+                                            gradeAnswer(
+                                                answer.id,
+                                                "correct",
+                                                activeQuestion?.max_points || 1,
+                                            )}
+                                        title="Correct"
+                                    >
+                                        ✓
+                                    </button>
+                                    <button
+                                        class="small {answer.grading === 'wrong'
+                                            ? 'danger'
+                                            : ''}"
+                                        onclick={() =>
+                                            gradeAnswer(answer.id, "wrong", 0)}
+                                        title="Wrong"
+                                    >
+                                        ✗
+                                    </button>
+                                    <input
+                                        type="number"
+                                        class="points-input"
+                                        min="0"
+                                        max={activeQuestion?.max_points || 5}
+                                        step="0.5"
+                                        value={answer.points ?? ""}
+                                        placeholder="pts"
+                                        onchange={(e) => {
+                                            const pts = parseFloat(
+                                                (e.target as HTMLInputElement)
+                                                    .value,
+                                            );
+                                            if (!isNaN(pts)) {
+                                                gradeAnswer(
+                                                    answer.id,
+                                                    "partial",
+                                                    pts,
+                                                );
+                                            }
+                                        }}
+                                    />
+                                </div>
+                            </div>
+                        {/each}
+                    </div>
+                {/if}
+            </div>
+        {/if}
+    {/if}
 
-	{#if activeTab === 'scoreboard'}
-		<div class="card">
-			<div class="flex justify-between items-center">
-				<h2>Scoreboard</h2>
-				<button class="small" onclick={loadScoreboard}>Refresh</button>
-			</div>
+    {#if activeTab === "scoreboard"}
+        <div class="card">
+            <div class="flex justify-between items-center">
+                <h2>Scoreboard</h2>
+                <button class="small" onclick={loadScoreboard}>Refresh</button>
+            </div>
 
-			{#if scoreboard.length === 0}
-				<p class="text-muted">No scores yet</p>
-			{:else}
-				<div class="scoreboard mt-1">
-					{#each scoreboard as entry, i}
-						<div class="scoreboard-row">
-							<span class="rank">#{i + 1}</span>
-							<span class="team">{entry.team_name}</span>
-							<span class="points">{entry.total_points} pts</span>
-						</div>
-					{/each}
-				</div>
-			{/if}
-		</div>
-	{/if}
+            {#if scoreboard.length === 0}
+                <p class="text-muted">No scores yet</p>
+            {:else}
+                <div class="scoreboard mt-1">
+                    {#each scoreboard as entry, i}
+                        <div class="scoreboard-row">
+                            <span class="rank">#{i + 1}</span>
+                            <span class="team">{entry.team_name}</span>
+                            <span class="points">{entry.total_points} pts</span>
+                        </div>
+                    {/each}
+                </div>
+            {/if}
+        </div>
+    {/if}
 </div>
