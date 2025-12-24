@@ -1,0 +1,19 @@
+import { json } from '@sveltejs/kit';
+import type { RequestHandler } from './$types';
+import { getTeamByCode } from '$lib/db';
+
+export const POST: RequestHandler = async ({ request }) => {
+	const { code } = await request.json();
+
+	if (!code || typeof code !== 'string') {
+		return json({ valid: false, error: 'Code is required' }, { status: 400 });
+	}
+
+	const team = getTeamByCode(code);
+
+	if (team) {
+		return json({ valid: true, teamName: team.name });
+	} else {
+		return json({ valid: false, error: 'Invalid team code' }, { status: 404 });
+	}
+};
