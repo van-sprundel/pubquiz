@@ -529,3 +529,81 @@ a {
 a:hover {
 	color: var(--secondary-hover);
 }
+
+/* Question list with drag and drop */
+.question-list {
+	display: flex;
+	flex-direction: column;
+	gap: 0.5rem;
+}
+
+.question-item {
+	display: flex;
+	align-items: center;
+	background: var(--bg-light);
+	border-radius: 8px;
+	overflow: hidden;
+	border: 2px solid transparent;
+	transition: all 0.2s;
+	cursor: grab;
+}
+
+.question-item:active {
+	cursor: grabbing;
+}
+
+.question-item.dragging {
+	opacity: 0.5;
+	background: var(--bg);
+}
+
+.question-item.drag-over {
+	border-color: var(--accent);
+	background: rgba(242, 146, 36, 0.1);
+}
+
+.question-item .drag-handle {
+	padding: 0.75rem 0.5rem;
+	color: var(--text-muted);
+	font-size: 1rem;
+	letter-spacing: -3px;
+	cursor: grab;
+	user-select: none;
+}
+
+.question-item .drag-handle:active {
+	cursor: grabbing;
+}
+
+.question-item .question-number {
+	background: var(--accent);
+	padding: 0.75rem 1rem;
+	min-width: 60px;
+	font-weight: 600;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	color: white;
+}
+
+.question-item .question-text {
+	flex: 1;
+	padding: 0.75rem 1rem;
+	display: flex;
+	align-items: center;
+	gap: 0.5rem;
+}
+
+.question-item .question-actions {
+	display: flex;
+	gap: 0.5rem;
+	padding: 0.5rem;
+	align-items: center;
+}
+
+.question-item .question-actions button {
+	padding: 0.4rem 0.6rem;
+	min-width: 32px;
+	height: 32px;
+	font-size: 1rem;
+}

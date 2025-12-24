@@ -171,6 +171,13 @@ export function deleteQuestion(id: number): void {
 	db.query("DELETE FROM questions WHERE id = ?").run(id);
 }
 
+export function reorderQuestions(roundId: number, questionIds: number[]): void {
+	const stmt = db.prepare("UPDATE questions SET order_num = ? WHERE id = ? AND round_id = ?");
+	for (let i = 0; i < questionIds.length; i++) {
+		stmt.run(i, questionIds[i], roundId);
+	}
+}
+
 export function setQuestionStatus(
 	id: number,
 	status: "pending" | "active" | "closed",

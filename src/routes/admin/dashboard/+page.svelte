@@ -4,6 +4,7 @@
     import { browser } from "$app/environment";
     import { goto } from "$app/navigation";
     import { createSocket } from "$lib/socket-client";
+    import { t } from "$lib/i18n";
     import type {
         ClientToServerEvents,
         ServerToClientEvents,
@@ -78,6 +79,10 @@
     let selectedRoundId = $state<number | null>(null);
     let newQuestionText = $state("");
     let newQuestionPoints = $state(1);
+
+    // Drag and drop state
+    let draggedQuestion = $state<{ id: number; roundId: number } | null>(null);
+    let dragOverIndex = $state<number | null>(null);
 
     let adminPassword = $state("");
 
@@ -238,7 +243,7 @@
     }
 
     async function removeTeam(id: number) {
-        if (!confirm("Are you sure you want to delete this team?")) return;
+        if (!confirm($t("admin.teams.confirmDelete"))) return;
         await apiCall("/api/admin/teams", {
             method: "DELETE",
             body: JSON.stringify({ id }),
@@ -272,12 +277,7 @@
     }
 
     async function removeRound(id: number) {
-        if (
-            !confirm(
-                "Are you sure you want to delete this round and all its questions?",
-            )
-        )
-            return;
+        if (!confirm($t("admin.rounds.confirmDeleteRound"))) return;
         await apiCall("/api/admin/rounds", {
             method: "DELETE",
             body: JSON.stringify({ id }),
@@ -302,12 +302,77 @@
     }
 
     async function removeQuestion(id: number) {
-        if (!confirm("Are you sure you want to delete this question?")) return;
+        if (!confirm($t("admin.rounds.confirmDeleteQuestion"))) return;
         await apiCall("/api/admin/questions", {
             method: "DELETE",
             body: JSON.stringify({ id }),
         });
         await loadRounds();
+    }
+
+    // Drag and drop handlers
+    function handleDragStart(e: DragEvent, questionId: number, roundId: number) {
+        draggedQuestion = { id: questionId, roundId };
+        if (e.dataTransfer) {
+            e.dataTransfer.effectAllowed = "move";
+        }
+    }
+
+    function handleDragOver(e: DragEvent, index: number, roundId: number) {
+        e.preventDefault();
+        // Only allow dropping in the same round
+        if (draggedQuestion && draggedQuestion.roundId === roundId) {
+            dragOverIndex = index;
+        }
+    }
+
+    function handleDragLeave() {
+        dragOverIndex = null;
+    }
+
+    async function handleDrop(e: DragEvent, targetIndex: number, round: Round) {
+        e.preventDefault();
+        if (!draggedQuestion || draggedQuestion.roundId !== round.id) {
+            draggedQuestion = null;
+            dragOverIndex = null;
+            return;
+        }
+
+        const sourceIndex = round.questions.findIndex(q => q.id === draggedQuestion!.id);
+        if (sourceIndex === -1 || sourceIndex === targetIndex) {
+            draggedQuestion = null;
+            dragOverIndex = null;
+            return;
+        }
+
+        // Reorder questions locally first for instant feedback
+        const questions = [...round.questions];
+        const [removed] = questions.splice(sourceIndex, 1);
+        questions.splice(targetIndex, 0, removed);
+
+        // Update round in state
+        const roundIndex = rounds.findIndex(r => r.id === round.id);
+        if (roundIndex !== -1) {
+            rounds[roundIndex] = { ...rounds[roundIndex], questions };
+        }
+
+        // Send to server
+        await apiCall("/api/admin/questions", {
+            method: "PUT",
+            body: JSON.stringify({
+                action: "reorder",
+                roundId: round.id,
+                questionIds: questions.map(q => q.id),
+            }),
+        });
+
+        draggedQuestion = null;
+        dragOverIndex = null;
+    }
+
+    function handleDragEnd() {
+        draggedQuestion = null;
+        dragOverIndex = null;
     }
 
     // Quiz control
@@ -389,8 +454,8 @@
 
 <div class="container">
     <div class="flex justify-between items-center mb-2">
-        <h1>Quiz Admin</h1>
-        <button class="small secondary" onclick={logout}>Logout</button>
+        <h1>{$t("admin.dashboard.title")}</h1>
+        <button class="small secondary" onclick={logout}>{$t("admin.dashboard.logout")}</button>
     </div>
 
     <div class="tabs">
@@ -401,7 +466,7 @@
                 activeTab = "teams";
             }}
         >
-            Teams ({teams.length})
+            {$t("admin.dashboard.tabs.teams")} ({teams.length})
         </button>
         <button
             class="tab"
@@ -410,7 +475,7 @@
                 activeTab = "rounds";
             }}
         >
-            Rounds & Questions
+            {$t("admin.dashboard.tabs.rounds")}
         </button>
         <button
             class="tab"
@@ -419,7 +484,7 @@
                 activeTab = "live";
             }}
         >
-            Live Quiz
+            {$t("admin.dashboard.tabs.live")}
         </button>
         <button
             class="tab"
@@ -428,28 +493,28 @@
                 activeTab = "scoreboard";
             }}
         >
-            Scoreboard
+            {$t("admin.dashboard.tabs.scoreboard")}
         </button>
     </div>
 
     {#if activeTab === "teams"}
         <div class="card">
-            <h2>Add Team</h2>
+            <h2>{$t("admin.teams.addTitle")}</h2>
             <div class="flex gap-sm">
                 <input
                     type="text"
-                    placeholder="Team name"
+                    placeholder={$t("admin.teams.teamNamePlaceholder")}
                     bind:value={newTeamName}
                     onkeydown={(e) => e.key === "Enter" && addTeam()}
                 />
-                <button onclick={addTeam}>Add</button>
+                <button onclick={addTeam}>{$t("common.add")}</button>
             </div>
         </div>
 
         <div class="card">
-            <h2>Teams</h2>
+            <h2>{$t("admin.dashboard.tabs.teams")}</h2>
             {#if teams.length === 0}
-                <p class="text-muted">No teams yet. Add one above!</p>
+                <p class="text-muted">{$t("admin.teams.noTeams")}</p>
             {:else}
                 <div class="answer-grid">
                     {#each teams as team}
@@ -459,7 +524,7 @@
                                 {#if connectedTeams.has(team.id)}
                                     <span
                                         class="status-dot connected"
-                                        title="Connected"
+                                        title={$t("admin.teams.connected")}
                                     ></span>
                                 {/if}
                             </div>
@@ -467,13 +532,13 @@
                                 class="answer-text"
                                 style="font-family: monospace; font-size: 1.25rem;"
                             >
-                                Code: {team.code}
+                                {$t("admin.teams.code")}: {team.code}
                             </div>
                             <div class="grading-buttons">
                                 <button
                                     class="small danger"
                                     onclick={() => removeTeam(team.id)}
-                                    >Delete</button
+                                    >{$t("common.delete")}</button
                                 >
                             </div>
                         </div>
@@ -485,25 +550,25 @@
 
     {#if activeTab === "rounds"}
         <div class="card">
-            <h2>Add Round</h2>
+            <h2>{$t("admin.rounds.addTitle")}</h2>
             <div class="flex gap-sm">
                 <input
                     type="text"
-                    placeholder="Round name (e.g., General Knowledge)"
+                    placeholder={$t("admin.rounds.roundNamePlaceholder")}
                     bind:value={newRoundName}
                     onkeydown={(e) => e.key === "Enter" && addRound()}
                 />
-                <button onclick={addRound}>Add Round</button>
+                <button onclick={addRound}>{$t("admin.rounds.addButton")}</button>
             </div>
         </div>
 
         {#if rounds.length > 0}
             <div class="card">
-                <h2>Add Question</h2>
+                <h2>{$t("admin.rounds.addQuestionTitle")}</h2>
                 <div class="input-group">
-                    <label for="round-select">Select Round</label>
+                    <label for="round-select">{$t("admin.rounds.selectRound")}</label>
                     <select id="round-select" bind:value={selectedRoundId}>
-                        <option value={null}>-- Select a round --</option>
+                        <option value={null}>{$t("admin.rounds.selectRoundPlaceholder")}</option>
                         {#each rounds as round}
                             <option value={round.id}>{round.name}</option>
                         {/each}
@@ -512,7 +577,7 @@
                 <div class="flex gap-sm">
                     <input
                         type="text"
-                        placeholder="Question text"
+                        placeholder={$t("admin.rounds.questionPlaceholder")}
                         bind:value={newQuestionText}
                         style="flex: 1;"
                     />
@@ -523,10 +588,10 @@
                         step="0.5"
                         bind:value={newQuestionPoints}
                         style="width: 80px;"
-                        title="Max points"
+                        title={$t("common.points")}
                     />
                     <button onclick={addQuestion} disabled={!selectedRoundId}
-                        >Add</button
+                        >{$t("common.add")}</button
                     >
                 </div>
             </div>
@@ -544,13 +609,13 @@
                                     e.key === "Enter" && saveRoundName()}
                             />
                             <button class="small" onclick={saveRoundName}
-                                >Save</button
+                                >{$t("common.save")}</button
                             >
                             <button
                                 class="small secondary"
                                 onclick={() => {
                                     editingRoundId = null;
-                                }}>Cancel</button
+                                }}>{$t("common.cancel")}</button
                             >
                         </div>
                     {:else}
@@ -563,35 +628,47 @@
                                     editingRoundName = round.name;
                                 }}
                             >
-                                Edit
+                                {$t("common.edit")}
                             </button>
                             <button
                                 class="small danger"
                                 onclick={() => removeRound(round.id)}
-                                >Delete</button
+                                >{$t("common.delete")}</button
                             >
                         </div>
                     {/if}
                 </div>
 
                 {#if round.questions.length === 0}
-                    <p class="text-muted">No questions in this round</p>
+                    <p class="text-muted">{$t("admin.rounds.noQuestions")}</p>
                 {:else}
-                    <div class="answer-grid">
+                    <div class="question-list" role="list">
                         {#each round.questions as question, i}
-                            <div class="answer-item">
-                                <div class="team-name" style="min-width: 50px;">
+                            <div
+                                class="question-item"
+                                class:dragging={draggedQuestion?.id === question.id}
+                                class:drag-over={dragOverIndex === i && draggedQuestion?.roundId === round.id}
+                                draggable="true"
+                                role="listitem"
+                                ondragstart={(e) => handleDragStart(e, question.id, round.id)}
+                                ondragover={(e) => handleDragOver(e, i, round.id)}
+                                ondragleave={handleDragLeave}
+                                ondrop={(e) => handleDrop(e, i, round)}
+                                ondragend={handleDragEnd}
+                            >
+                                <span class="drag-handle" title={$t("admin.rounds.dragToReorder")}>⋮⋮</span>
+                                <div class="question-number">
                                     Q{i + 1}
                                 </div>
-                                <div class="answer-text" style="flex: 1;">
+                                <div class="question-text">
                                     {question.text}
                                     <span class="text-muted"
-                                        >({question.max_points} pts)</span
+                                        >({question.max_points} {$t("common.points")})</span
                                     >
                                 </div>
-                                <div class="grading-buttons">
+                                <div class="question-actions">
                                     <span class="badge {question.status}"
-                                        >{question.status}</span
+                                        >{$t(`admin.status.${question.status}`)}</span
                                     >
                                     <button
                                         class="small danger"
@@ -610,13 +687,13 @@
 
     {#if activeTab === "live"}
         <div class="card">
-            <h2>Quiz Control</h2>
+            <h2>{$t("admin.live.quizControl")}</h2>
 
             {#if activeQuestionId}
                 {@const activeQuestion = getActiveQuestion()}
                 {@const activeRound = getActiveRound()}
                 <div class="mb-2">
-                    <p class="text-muted mb-1">Currently Active:</p>
+                    <p class="text-muted mb-1">{$t("admin.live.currentlyActive")}</p>
                     <p style="font-size: 1.25rem;">
                         <strong>{activeRound?.name}</strong> - Q{getQuestionIndex(
                             activeQuestionId!,
@@ -624,7 +701,7 @@
                     </p>
                     <p>{activeQuestion?.text}</p>
                     <p class="text-muted">
-                        ({activeQuestion?.max_points} points)
+                        ({activeQuestion?.max_points} {$t("common.points_plural")})
                     </p>
                 </div>
 
@@ -634,23 +711,22 @@
                             class="warning"
                             onclick={() => closeQuestion(activeQuestionId!)}
                         >
-                            Close Question
+                            {$t("admin.live.closeQuestion")}
                         </button>
                     {/if}
                     <button class="danger" onclick={endQuiz}
-                        >Clear Screen</button
+                        >{$t("admin.live.clearScreen")}</button
                     >
                 </div>
             {:else}
                 <p class="text-muted mb-2">
-                    No question is currently active. Select a question below to
-                    start.
+                    {$t("admin.live.noActiveQuestion")}
                 </p>
             {/if}
         </div>
 
         <div class="card">
-            <h2>Select Question to Start</h2>
+            <h2>{$t("admin.live.selectQuestion")}</h2>
             {#each rounds as round}
                 <h3 class="mt-2">{round.name}</h3>
                 <div class="flex flex-wrap gap-sm mt-1">
@@ -677,17 +753,17 @@
         {#if activeQuestionId}
             <div class="card">
                 <div class="flex justify-between items-center">
-                    <h2>Answers</h2>
+                    <h2>{$t("admin.live.answers")}</h2>
                     <button
                         class="small secondary"
                         onclick={() => loadAnswers(activeQuestionId!)}
                     >
-                        Refresh
+                        {$t("common.refresh")}
                     </button>
                 </div>
 
                 {#if currentAnswers.length === 0}
-                    <p class="text-muted">No teams yet</p>
+                    <p class="text-muted">{$t("admin.live.noTeamsYet")}</p>
                 {:else}
                     {@const activeQuestion = getActiveQuestion()}
                     <div class="answer-grid mt-1">
@@ -697,9 +773,9 @@
                                 <div class="team-name">{answer.team_name}</div>
                                 <div class="answer-text">
                                     {#if hasAnswered}
-                                        {answer.text || "(empty)"}
+                                        {answer.text || $t("admin.live.empty")}
                                     {:else}
-                                        <span class="text-muted">(waiting...)</span>
+                                        <span class="text-muted">{$t("admin.live.waiting")}</span>
                                     {/if}
                                 </div>
                                 <div class="grading-buttons">
@@ -714,7 +790,7 @@
                                                 "correct",
                                                 activeQuestion?.max_points || 1,
                                             )}
-                                        title="Correct"
+                                        title={$t("admin.live.correct")}
                                         disabled={!hasAnswered}
                                     >
                                         ✓
@@ -725,7 +801,7 @@
                                             : ''}"
                                         onclick={() =>
                                             gradeAnswer(answer.id!, "wrong", 0)}
-                                        title="Wrong"
+                                        title={$t("admin.live.wrong")}
                                         disabled={!hasAnswered}
                                     >
                                         ✗
@@ -737,7 +813,7 @@
                                         max={activeQuestion?.max_points || 5}
                                         step="0.5"
                                         value={answer.points ?? ""}
-                                        placeholder="pts"
+                                        placeholder={$t("common.points")}
                                         disabled={!hasAnswered}
                                         onchange={(e) => {
                                             const pts = parseFloat(
@@ -765,19 +841,19 @@
     {#if activeTab === "scoreboard"}
         <div class="card">
             <div class="flex justify-between items-center">
-                <h2>Scoreboard</h2>
-                <button class="small" onclick={loadScoreboard}>Refresh</button>
+                <h2>{$t("admin.scoreboard.title")}</h2>
+                <button class="small" onclick={loadScoreboard}>{$t("common.refresh")}</button>
             </div>
 
             {#if scoreboard.length === 0}
-                <p class="text-muted">No scores yet</p>
+                <p class="text-muted">{$t("admin.scoreboard.noScores")}</p>
             {:else}
                 <div class="scoreboard mt-1">
                     {#each scoreboard as entry, i}
                         <div class="scoreboard-row">
                             <span class="rank">#{i + 1}</span>
                             <span class="team">{entry.team_name}</span>
-                            <span class="points">{entry.total_points} pts</span>
+                            <span class="points">{entry.total_points} {$t("common.points")}</span>
                         </div>
                     {/each}
                 </div>
