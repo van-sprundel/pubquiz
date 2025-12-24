@@ -72,7 +72,7 @@ let editingRoundId = $state<number | null>(null);
 let editingRoundName = $state("");
 
 // Question form
-const selectedRoundId = $state<number | null>(null);
+let selectedRoundId = $state<number | null>(null);
 let newQuestionText = $state("");
 let newQuestionPoints = $state(1);
 

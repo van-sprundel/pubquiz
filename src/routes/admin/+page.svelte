@@ -2,7 +2,7 @@
 import { onMount } from "svelte";
 import { goto } from "$app/navigation";
 
-const password = $state("");
+let password = $state("");
 let _error = $state("");
 let _loading = $state(false);
 
