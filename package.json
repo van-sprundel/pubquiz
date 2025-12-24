@@ -4,9 +4,9 @@
 	"private": true,
 	"scripts": {
 		"dev": "bun run src/dev-server.ts",
-		"build": "svelte-check --tsconfig ./tsconfig.json && bunx --bun vite build",
+		"build": "bunx --bun svelte-kit sync && svelte-check --tsconfig ./tsconfig.json && bunx --bun vite build",
 		"start": "bun run server.ts",
-		"check": "svelte-check --tsconfig ./tsconfig.json"
+		"check": "bunx --bun svelte-kit sync && svelte-check --tsconfig ./tsconfig.json"
 	},
 	"type": "module",
 	"devDependencies": {
