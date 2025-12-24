@@ -69,25 +69,33 @@
 	let newQuestionText = $state('');
 	let newQuestionPoints = $state(1);
 
+	let adminPassword = $state('');
+
 	onMount(async () => {
 		if (!browser) return;
 
 		const isAdmin = localStorage.getItem('isAdmin');
 		const savedToken = localStorage.getItem('adminToken');
+		const savedPassword = localStorage.getItem('adminPassword');
 
-		if (isAdmin !== 'true' || !savedToken) {
+		if (isAdmin !== 'true' || !savedToken || !savedPassword) {
 			goto('/admin');
 			return;
 		}
 
 		token = savedToken;
+		adminPassword = savedPassword;
 
 		// Connect socket for real-time updates
 		socket = createSocket();
 		if (!socket) return;
 
 		socket.on('connect', () => {
-			socket?.emit('admin-auth', token.split('.')[0], () => {});
+			socket?.emit('admin-auth', adminPassword, (success: boolean) => {
+				if (!success) {
+					console.error('Socket admin auth failed');
+				}
+			});
 		});
 
 		socket.on('team-joined', (team) => {
@@ -264,6 +272,7 @@
 	function logout() {
 		localStorage.removeItem('isAdmin');
 		localStorage.removeItem('adminToken');
+		localStorage.removeItem('adminPassword');
 		socket?.disconnect();
 		goto('/admin');
 	}
