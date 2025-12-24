@@ -18,8 +18,34 @@
 	});
 
 	let answer = $state('');
+	let submittedAnswer = $state('');
 	let saving = $state(false);
 	let lastSaved = $state('');
+	let hasUnsavedChanges = $state(false);
+
+	// Track answers per question in localStorage
+	function getStorageKey(questionId: number): string {
+		return `answer_${teamCode}_${questionId}`;
+	}
+
+	function saveAnswerLocally(questionId: number, text: string) {
+		if (browser && questionId) {
+			localStorage.setItem(getStorageKey(questionId), text);
+		}
+	}
+
+	function loadAnswerLocally(questionId: number): string {
+		if (browser && questionId) {
+			return localStorage.getItem(getStorageKey(questionId)) || '';
+		}
+		return '';
+	}
+
+	function clearLocalAnswer(questionId: number) {
+		if (browser && questionId) {
+			localStorage.removeItem(getStorageKey(questionId));
+		}
+	}
 
 	onMount(() => {
 		if (!browser) return;
@@ -60,8 +86,15 @@
 
 		socket.on('quiz-state', (state) => {
 			quizState = state;
+			// Load answer: prioritize server-saved answer, then local draft
 			if (state.myAnswer !== null) {
 				answer = state.myAnswer;
+				submittedAnswer = state.myAnswer;
+				lastSaved = 'Submitted';
+			} else if (state.activeQuestion) {
+				const localAnswer = loadAnswerLocally(state.activeQuestion.id);
+				answer = localAnswer;
+				submittedAnswer = '';
 			}
 		});
 
@@ -71,7 +104,10 @@
 				myAnswer: null,
 				questionLocked: false
 			};
-			answer = '';
+			// Load any locally saved draft for this question
+			const localAnswer = loadAnswerLocally(question.id);
+			answer = localAnswer;
+			submittedAnswer = '';
 			lastSaved = '';
 		});
 
@@ -106,15 +142,20 @@
 		if (!quizState.activeQuestion || quizState.questionLocked || !socket) return;
 
 		saving = true;
+		const questionId = quizState.activeQuestion.id;
+		const submittedText = answer;
 		socket.emit('submit-answer', {
-			questionId: quizState.activeQuestion.id,
-			text: answer
+			questionId,
+			text: submittedText
 		});
 
 		// Optimistic update
 		setTimeout(() => {
 			saving = false;
 			lastSaved = new Date().toLocaleTimeString();
+			submittedAnswer = submittedText;
+			// Clear local draft since it's now submitted
+			clearLocalAnswer(questionId);
 		}, 300);
 	}
 
@@ -125,12 +166,12 @@
 		goto('/');
 	}
 
-	// Auto-save with debounce
-	let saveTimeout: ReturnType<typeof setTimeout>;
+	// Auto-save to localStorage only (not to server)
 	$effect(() => {
-		if (answer && quizState.activeQuestion && !quizState.questionLocked) {
-			clearTimeout(saveTimeout);
-			saveTimeout = setTimeout(submitAnswer, 500);
+		if (quizState.activeQuestion && !quizState.questionLocked) {
+			saveAnswerLocally(quizState.activeQuestion.id, answer);
+			// Mark as having unsaved changes if answer differs from last submitted
+			hasUnsavedChanges = answer !== submittedAnswer;
 		}
 	});
 </script>
@@ -185,15 +226,20 @@
 				<div class="flex justify-between items-center mt-1">
 					<span class="text-muted" style="font-size: 0.875rem;">
 						{#if saving}
-							Saving...
+							Submitting...
 						{:else if lastSaved}
-							Last saved: {lastSaved}
+							{lastSaved === 'Submitted' ? 'Submitted' : `Submitted at ${lastSaved}`}
+							{#if hasUnsavedChanges}
+								<span style="color: var(--warning);">(unsaved changes)</span>
+							{/if}
+						{:else if hasUnsavedChanges}
+							<span style="color: var(--warning);">Draft saved locally</span>
 						{:else}
-							Auto-saves as you type
+							Type your answer below
 						{/if}
 					</span>
-					<button onclick={submitAnswer} disabled={quizState.questionLocked || saving}>
-						Save Answer
+					<button onclick={submitAnswer} disabled={quizState.questionLocked || saving || !answer.trim()}>
+						{hasUnsavedChanges ? 'Submit Answer' : 'Submit Answer'}
 					</button>
 				</div>
 			{/if}

@@ -30,6 +30,7 @@
 		if (data.success) {
 			localStorage.setItem('isAdmin', 'true');
 			localStorage.setItem('adminToken', data.token);
+			localStorage.setItem('adminPassword', password);
 			goto('/admin/dashboard');
 		} else {
 			error = 'Invalid password';
