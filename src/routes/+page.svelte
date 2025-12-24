@@ -3,8 +3,8 @@ import { onMount } from "svelte";
 import { goto } from "$app/navigation";
 
 let code = $state("");
-let _error = $state("");
-let _loading = $state(false);
+let error = $state("");
+let loading = $state(false);
 
 onMount(() => {
 	// Check if already joined
@@ -14,14 +14,14 @@ onMount(() => {
 	}
 });
 
-async function _handleSubmit(e: Event) {
+async function handleSubmit(e: Event) {
 	e.preventDefault();
-	_error = "";
-	_loading = true;
+	error = "";
+	loading = true;
 
 	if (code.length !== 4 || !/^\d+$/.test(code)) {
-		_error = "Please enter a valid 4-digit code";
-		_loading = false;
+		error = "Please enter a valid 4-digit code";
+		loading = false;
 		return;
 	}
 
@@ -39,8 +39,8 @@ async function _handleSubmit(e: Event) {
 		localStorage.setItem("teamName", data.teamName);
 		goto("/play");
 	} else {
-		_error = data.error || "Invalid team code";
-		_loading = false;
+		error = data.error || "Invalid team code";
+		loading = false;
 	}
 }
 

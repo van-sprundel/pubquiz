@@ -49,13 +49,13 @@ interface ScoreboardEntry {
 
 let socket: Socket<ServerToClientEvents, ClientToServerEvents> | null = null;
 let token = $state("");
-const _activeTab = $state<"teams" | "rounds" | "live" | "scoreboard">("teams");
+const activeTab = $state<"teams" | "rounds" | "live" | "scoreboard">("teams");
 
 // Data
-let _teams = $state<Team[]>([]);
+let teams = $state<Team[]>([]);
 let rounds = $state<Round[]>([]);
-let _scoreboard = $state<ScoreboardEntry[]>([]);
-let _currentAnswers = $state<Answer[]>([]);
+let scoreboard = $state<ScoreboardEntry[]>([]);
+let currentAnswers = $state<Answer[]>([]);
 
 // Quiz state
 let activeQuestionId = $state<number | null>(null);
@@ -222,7 +222,7 @@ async function loadAnswers(questionId: number) {
 }
 
 // Team management
-async function _addTeam() {
+async function addTeam() {
 	if (!newTeamName.trim()) return;
 	await apiCall("/api/admin/teams", {
 		method: "POST",
@@ -232,7 +232,7 @@ async function _addTeam() {
 	await loadTeams();
 }
 
-async function _removeTeam(id: number) {
+async function removeTeam(id: number) {
 	if (!confirm("Are you sure you want to delete this team?")) return;
 	await apiCall("/api/admin/teams", {
 		method: "DELETE",
@@ -242,7 +242,7 @@ async function _removeTeam(id: number) {
 }
 
 // Round management
-async function _addRound() {
+async function addRound() {
 	if (!newRoundName.trim()) return;
 	await apiCall("/api/admin/rounds", {
 		method: "POST",
@@ -252,7 +252,7 @@ async function _addRound() {
 	await loadRounds();
 }
 
-async function _saveRoundName() {
+async function saveRoundName() {
 	if (!editingRoundId || !editingRoundName.trim()) return;
 	await apiCall("/api/admin/rounds", {
 		method: "PUT",
@@ -266,7 +266,7 @@ async function _saveRoundName() {
 	await loadRounds();
 }
 
-async function _removeRound(id: number) {
+async function removeRound(id: number) {
 	if (
 		!confirm(
 			"Are you sure you want to delete this round and all its questions?",
@@ -281,7 +281,7 @@ async function _removeRound(id: number) {
 }
 
 // Question management
-async function _addQuestion() {
+async function addQuestion() {
 	if (!selectedRoundId || !newQuestionText.trim()) return;
 	await apiCall("/api/admin/questions", {
 		method: "POST",
@@ -296,7 +296,7 @@ async function _addQuestion() {
 	await loadRounds();
 }
 
-async function _removeQuestion(id: number) {
+async function removeQuestion(id: number) {
 	if (!confirm("Are you sure you want to delete this question?")) return;
 	await apiCall("/api/admin/questions", {
 		method: "DELETE",
@@ -306,7 +306,7 @@ async function _removeQuestion(id: number) {
 }
 
 // Quiz control
-async function _startQuestion(questionId: number) {
+async function startQuestion(questionId: number) {
 	await apiCall("/api/admin/quiz", {
 		method: "POST",
 		body: JSON.stringify({ action: "start-question", questionId }),
@@ -316,7 +316,7 @@ async function _startQuestion(questionId: number) {
 	await loadRounds();
 }
 
-async function _closeQuestion(questionId: number) {
+async function closeQuestion(questionId: number) {
 	await apiCall("/api/admin/quiz", {
 		method: "POST",
 		body: JSON.stringify({ action: "close-question", questionId }),
@@ -324,7 +324,7 @@ async function _closeQuestion(questionId: number) {
 	await loadRounds();
 }
 
-async function _endQuiz() {
+async function endQuiz() {
 	await apiCall("/api/admin/quiz", {
 		method: "POST",
 		body: JSON.stringify({ action: "end-quiz" }),
@@ -334,7 +334,7 @@ async function _endQuiz() {
 }
 
 // Grading
-async function _gradeAnswer(
+async function gradeAnswer(
 	answerId: number,
 	grading: "correct" | "wrong" | "partial",
 	points: number,
@@ -354,7 +354,7 @@ async function _gradeAnswer(
 	await loadScoreboard();
 }
 
-function _logout() {
+function logout() {
 	localStorage.removeItem("isAdmin");
 	localStorage.removeItem("adminToken");
 	localStorage.removeItem("adminPassword");
@@ -367,13 +367,13 @@ function getActiveQuestion(): Question | null {
 	return questionMap.get(activeQuestionId) || null;
 }
 
-function _getActiveRound(): Round | null {
+function getActiveRound(): Round | null {
 	const question = getActiveQuestion();
 	if (!question) return null;
 	return roundMap.get(question.round_id) || null;
 }
 
-function _getQuestionIndex(questionId: number): number {
+function getQuestionIndex(questionId: number): number {
 	const question = questionMap.get(questionId);
 	if (!question) return -1;
 	const round = roundMap.get(question.round_id);
