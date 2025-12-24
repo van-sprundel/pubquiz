@@ -13,7 +13,7 @@ try {
 	mkdirSync(join(__dirname, '../../data'), { recursive: true });
 } catch {}
 
-const db = new Database(dbPath);
+const db = new Database(dbPath, { create: true });
 
 // Initialize schema
 db.exec(`
