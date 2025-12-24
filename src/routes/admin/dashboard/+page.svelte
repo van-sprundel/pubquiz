@@ -50,7 +50,7 @@
     let socket: Socket<ServerToClientEvents, ClientToServerEvents> | null =
         null;
     let token = $state("");
-    const activeTab = $state<"teams" | "rounds" | "live" | "scoreboard">(
+    let activeTab = $state<"teams" | "rounds" | "live" | "scoreboard">(
         "teams",
     );
 
@@ -193,7 +193,7 @@
     }
 
     async function loadTeams() {
-        _teams = await apiCall("/api/admin/teams");
+        teams = await apiCall("/api/admin/teams");
     }
 
     async function loadRounds() {
@@ -212,7 +212,7 @@
     }
 
     async function loadScoreboard() {
-        _scoreboard = await apiCall("/api/admin/quiz?action=scoreboard");
+        scoreboard = await apiCall("/api/admin/quiz?action=scoreboard");
     }
 
     async function loadQuizState() {
@@ -221,7 +221,7 @@
     }
 
     async function loadAnswers(questionId: number) {
-        _currentAnswers = await apiCall(
+        currentAnswers = await apiCall(
             `/api/admin/quiz?action=answers&questionId=${questionId}`,
         );
     }
