@@ -18,5 +18,8 @@ RUN bun run build
 # Expose the port the app runs on
 EXPOSE 3000
 
+# Set body size limit for file uploads (50MB)
+ENV BODY_SIZE_LIMIT=52428800
+
 # Set the entrypoint to run the production server
 CMD ["bun", "run", "start"]
