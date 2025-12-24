@@ -44,7 +44,7 @@ async function handleSubmit(e: Event) {
 	}
 }
 
-function _handleInput(e: Event) {
+function handleInput(e: Event) {
 	const input = e.target as HTMLInputElement;
 	// Only allow digits
 	input.value = input.value.replace(/\D/g, "").slice(0, 4);

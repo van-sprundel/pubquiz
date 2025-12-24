@@ -1,385 +1,390 @@
 <script lang="ts">
-import type { Socket } from "socket.io-client";
-import { onDestroy, onMount } from "svelte";
-import { browser } from "$app/environment";
-import { goto } from "$app/navigation";
-import { createSocket } from "$lib/socket-client";
-import type {
-	ClientToServerEvents,
-	ServerToClientEvents,
-} from "$lib/socket-types";
+    import type { Socket } from "socket.io-client";
+    import { onDestroy, onMount } from "svelte";
+    import { browser } from "$app/environment";
+    import { goto } from "$app/navigation";
+    import { createSocket } from "$lib/socket-client";
+    import type {
+        ClientToServerEvents,
+        ServerToClientEvents,
+    } from "$lib/socket-types";
 
-interface Team {
-	id: number;
-	name: string;
-	code: string;
-}
+    interface Team {
+        id: number;
+        name: string;
+        code: string;
+    }
 
-interface Question {
-	id: number;
-	round_id: number;
-	text: string;
-	max_points: number;
-	order_num: number;
-	status: "pending" | "active" | "closed";
-}
+    interface Question {
+        id: number;
+        round_id: number;
+        text: string;
+        max_points: number;
+        order_num: number;
+        status: "pending" | "active" | "closed";
+    }
 
-interface Round {
-	id: number;
-	name: string;
-	order_num: number;
-	questions: Question[];
-}
+    interface Round {
+        id: number;
+        name: string;
+        order_num: number;
+        questions: Question[];
+    }
 
-interface Answer {
-	id: number;
-	question_id: number;
-	team_id: number;
-	team_name: string;
-	text: string;
-	points: number | null;
-	grading: "correct" | "wrong" | "partial" | null;
-}
+    interface Answer {
+        id: number;
+        question_id: number;
+        team_id: number;
+        team_name: string;
+        text: string;
+        points: number | null;
+        grading: "correct" | "wrong" | "partial" | null;
+    }
 
-interface ScoreboardEntry {
-	team_id: number;
-	team_name: string;
-	total_points: number;
-}
+    interface ScoreboardEntry {
+        team_id: number;
+        team_name: string;
+        total_points: number;
+    }
 
-let socket: Socket<ServerToClientEvents, ClientToServerEvents> | null = null;
-let token = $state("");
-const activeTab = $state<"teams" | "rounds" | "live" | "scoreboard">("teams");
+    let socket: Socket<ServerToClientEvents, ClientToServerEvents> | null =
+        null;
+    let token = $state("");
+    const activeTab = $state<"teams" | "rounds" | "live" | "scoreboard">(
+        "teams",
+    );
 
-// Data
-let teams = $state<Team[]>([]);
-let rounds = $state<Round[]>([]);
-let scoreboard = $state<ScoreboardEntry[]>([]);
-let currentAnswers = $state<Answer[]>([]);
+    // Data
+    let teams = $state<Team[]>([]);
+    let rounds = $state<Round[]>([]);
+    let scoreboard = $state<ScoreboardEntry[]>([]);
+    let currentAnswers = $state<Answer[]>([]);
 
-// Quiz state
-let activeQuestionId = $state<number | null>(null);
-let connectedTeams = $state<Set<number>>(new Set());
+    // Quiz state
+    let activeQuestionId = $state<number | null>(null);
+    let connectedTeams = $state<Set<number>>(new Set());
 
-// Lookup maps for O(1) access
-let questionMap = $state<Map<number, Question>>(new Map());
-let roundMap = $state<Map<number, Round>>(new Map());
+    // Lookup maps for O(1) access
+    let questionMap = $state<Map<number, Question>>(new Map());
+    let roundMap = $state<Map<number, Round>>(new Map());
 
-// Forms
-let newTeamName = $state("");
-let newRoundName = $state("");
-let editingRoundId = $state<number | null>(null);
-let editingRoundName = $state("");
+    // Forms
+    let newTeamName = $state("");
+    let newRoundName = $state("");
+    let editingRoundId = $state<number | null>(null);
+    let editingRoundName = $state("");
 
-// Question form
-let selectedRoundId = $state<number | null>(null);
-let newQuestionText = $state("");
-let newQuestionPoints = $state(1);
+    // Question form
+    let selectedRoundId = $state<number | null>(null);
+    let newQuestionText = $state("");
+    let newQuestionPoints = $state(1);
 
-let adminPassword = $state("");
+    let adminPassword = $state("");
 
-// TODO if token expires redirect to login, dont keep alive i guess. this defeats the purpose of a JWT
-async function reAuthenticate(): Promise<boolean> {
-	const savedPassword = localStorage.getItem("adminPassword");
-	if (!savedPassword) return false;
+    // TODO if token expires redirect to login, dont keep alive i guess. this defeats the purpose of a JWT
+    async function reAuthenticate(): Promise<boolean> {
+        const savedPassword = localStorage.getItem("adminPassword");
+        if (!savedPassword) return false;
 
-	try {
-		const response = await fetch("/api/admin/auth", {
-			method: "POST",
-			headers: { "Content-Type": "application/json" },
-			body: JSON.stringify({ password: savedPassword }),
-		});
-		const data = await response.json();
-		if (data.success) {
-			token = data.token;
-			localStorage.setItem("adminToken", data.token);
-			return true;
-		}
-	} catch (e) {
-		console.error("Re-auth failed:", e);
-	}
-	return false;
-}
+        try {
+            const response = await fetch("/api/admin/auth", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ password: savedPassword }),
+            });
+            const data = await response.json();
+            if (data.success) {
+                token = data.token;
+                localStorage.setItem("adminToken", data.token);
+                return true;
+            }
+        } catch (e) {
+            console.error("Re-auth failed:", e);
+        }
+        return false;
+    }
 
-onMount(async () => {
-	if (!browser) return;
+    onMount(async () => {
+        if (!browser) return;
 
-	const isAdmin = localStorage.getItem("isAdmin");
-	const savedToken = localStorage.getItem("adminToken");
-	const savedPassword = localStorage.getItem("adminPassword");
+        const isAdmin = localStorage.getItem("isAdmin");
+        const savedToken = localStorage.getItem("adminToken");
+        const savedPassword = localStorage.getItem("adminPassword");
 
-	if (isAdmin !== "true" || !savedToken || !savedPassword) {
-		goto("/admin");
-		return;
-	}
+        if (isAdmin !== "true" || !savedToken || !savedPassword) {
+            goto("/admin");
+            return;
+        }
 
-	token = savedToken;
-	adminPassword = savedPassword;
+        token = savedToken;
+        adminPassword = savedPassword;
 
-	// Test if token is still valid, re-authenticate if not
-	try {
-		const testResponse = await fetch("/api/admin/teams", {
-			headers: { Authorization: `Bearer ${token}` },
-		});
-		if (testResponse.status === 401) {
-			// Token expired (server restarted), try to re-authenticate
-			const reAuthed = await reAuthenticate();
-			if (!reAuthed) {
-				localStorage.removeItem("isAdmin");
-				localStorage.removeItem("adminToken");
-				localStorage.removeItem("adminPassword");
-				goto("/admin");
-				return;
-			}
-		}
-	} catch (e) {
-		console.error("Token validation failed:", e);
-	}
+        // Test if token is still valid, re-authenticate if not
+        try {
+            const testResponse = await fetch("/api/admin/teams", {
+                headers: { Authorization: `Bearer ${token}` },
+            });
+            if (testResponse.status === 401) {
+                // Token expired (server restarted), try to re-authenticate
+                const reAuthed = await reAuthenticate();
+                if (!reAuthed) {
+                    localStorage.removeItem("isAdmin");
+                    localStorage.removeItem("adminToken");
+                    localStorage.removeItem("adminPassword");
+                    goto("/admin");
+                    return;
+                }
+            }
+        } catch (e) {
+            console.error("Token validation failed:", e);
+        }
 
-	// Connect socket for real-time updates
-	socket = createSocket();
-	if (!socket) return;
+        // Connect socket for real-time updates
+        socket = createSocket();
+        if (!socket) return;
 
-	socket.on("connect", () => {
-		socket?.emit("admin-auth", adminPassword, (success: boolean) => {
-			if (!success) {
-				console.error("Socket admin auth failed");
-			}
-		});
-	});
+        socket.on("connect", () => {
+            socket?.emit("admin-auth", adminPassword, (success: boolean) => {
+                if (!success) {
+                    console.error("Socket admin auth failed");
+                }
+            });
+        });
 
-	socket.on("team-joined", (team) => {
-		connectedTeams = new Set([...connectedTeams, team.id]);
-	});
+        socket.on("team-joined", (team) => {
+            connectedTeams = new Set([...connectedTeams, team.id]);
+        });
 
-	socket.on("team-left", (teamId) => {
-		connectedTeams = new Set([...connectedTeams].filter((id) => id !== teamId));
-	});
+        socket.on("team-left", (teamId) => {
+            connectedTeams = new Set(
+                [...connectedTeams].filter((id) => id !== teamId),
+            );
+        });
 
-	socket.on("answers-updated", async (questionId) => {
-		if (activeQuestionId === questionId) {
-			await loadAnswers(questionId);
-		}
-	});
+        socket.on("answers-updated", async (questionId) => {
+            if (activeQuestionId === questionId) {
+                await loadAnswers(questionId);
+            }
+        });
 
-	// Load initial data
-	await Promise.all([
-		loadTeams(),
-		loadRounds(),
-		loadScoreboard(),
-		loadQuizState(),
-	]);
-});
+        // Load initial data
+        await Promise.all([
+            loadTeams(),
+            loadRounds(),
+            loadScoreboard(),
+            loadQuizState(),
+        ]);
+    });
 
-onDestroy(() => {
-	socket?.disconnect();
-});
+    onDestroy(() => {
+        socket?.disconnect();
+    });
 
-async function apiCall(endpoint: string, options: RequestInit = {}) {
-	const response = await fetch(endpoint, {
-		...options,
-		headers: {
-			"Content-Type": "application/json",
-			Authorization: `Bearer ${token}`,
-			...options.headers,
-		},
-	});
-	return response.json();
-}
+    async function apiCall(endpoint: string, options: RequestInit = {}) {
+        const response = await fetch(endpoint, {
+            ...options,
+            headers: {
+                "Content-Type": "application/json",
+                Authorization: `Bearer ${token}`,
+                ...options.headers,
+            },
+        });
+        return response.json();
+    }
 
-async function loadTeams() {
-	_teams = await apiCall("/api/admin/teams");
-}
+    async function loadTeams() {
+        _teams = await apiCall("/api/admin/teams");
+    }
 
-async function loadRounds() {
-	rounds = await apiCall("/api/admin/rounds");
-	// Build lookup maps for O(1) access
-	const newQuestionMap = new Map<number, Question>();
-	const newRoundMap = new Map<number, Round>();
-	for (const round of rounds) {
-		newRoundMap.set(round.id, round);
-		for (const question of round.questions) {
-			newQuestionMap.set(question.id, question);
-		}
-	}
-	questionMap = newQuestionMap;
-	roundMap = newRoundMap;
-}
+    async function loadRounds() {
+        rounds = await apiCall("/api/admin/rounds");
+        // Build lookup maps for O(1) access
+        const newQuestionMap = new Map<number, Question>();
+        const newRoundMap = new Map<number, Round>();
+        for (const round of rounds) {
+            newRoundMap.set(round.id, round);
+            for (const question of round.questions) {
+                newQuestionMap.set(question.id, question);
+            }
+        }
+        questionMap = newQuestionMap;
+        roundMap = newRoundMap;
+    }
 
-async function loadScoreboard() {
-	_scoreboard = await apiCall("/api/admin/quiz?action=scoreboard");
-}
+    async function loadScoreboard() {
+        _scoreboard = await apiCall("/api/admin/quiz?action=scoreboard");
+    }
 
-async function loadQuizState() {
-	const state = await apiCall("/api/admin/quiz");
-	activeQuestionId = state.active_question_id;
-}
+    async function loadQuizState() {
+        const state = await apiCall("/api/admin/quiz");
+        activeQuestionId = state.active_question_id;
+    }
 
-async function loadAnswers(questionId: number) {
-	_currentAnswers = await apiCall(
-		`/api/admin/quiz?action=answers&questionId=${questionId}`,
-	);
-}
+    async function loadAnswers(questionId: number) {
+        _currentAnswers = await apiCall(
+            `/api/admin/quiz?action=answers&questionId=${questionId}`,
+        );
+    }
 
-// Team management
-async function addTeam() {
-	if (!newTeamName.trim()) return;
-	await apiCall("/api/admin/teams", {
-		method: "POST",
-		body: JSON.stringify({ name: newTeamName.trim() }),
-	});
-	newTeamName = "";
-	await loadTeams();
-}
+    // Team management
+    async function addTeam() {
+        if (!newTeamName.trim()) return;
+        await apiCall("/api/admin/teams", {
+            method: "POST",
+            body: JSON.stringify({ name: newTeamName.trim() }),
+        });
+        newTeamName = "";
+        await loadTeams();
+    }
 
-async function removeTeam(id: number) {
-	if (!confirm("Are you sure you want to delete this team?")) return;
-	await apiCall("/api/admin/teams", {
-		method: "DELETE",
-		body: JSON.stringify({ id }),
-	});
-	await loadTeams();
-}
+    async function removeTeam(id: number) {
+        if (!confirm("Are you sure you want to delete this team?")) return;
+        await apiCall("/api/admin/teams", {
+            method: "DELETE",
+            body: JSON.stringify({ id }),
+        });
+        await loadTeams();
+    }
 
-// Round management
-async function addRound() {
-	if (!newRoundName.trim()) return;
-	await apiCall("/api/admin/rounds", {
-		method: "POST",
-		body: JSON.stringify({ name: newRoundName.trim() }),
-	});
-	newRoundName = "";
-	await loadRounds();
-}
+    // Round management
+    async function addRound() {
+        if (!newRoundName.trim()) return;
+        await apiCall("/api/admin/rounds", {
+            method: "POST",
+            body: JSON.stringify({ name: newRoundName.trim() }),
+        });
+        newRoundName = "";
+        await loadRounds();
+    }
 
-async function saveRoundName() {
-	if (!editingRoundId || !editingRoundName.trim()) return;
-	await apiCall("/api/admin/rounds", {
-		method: "PUT",
-		body: JSON.stringify({
-			id: editingRoundId,
-			name: editingRoundName.trim(),
-		}),
-	});
-	editingRoundId = null;
-	editingRoundName = "";
-	await loadRounds();
-}
+    async function saveRoundName() {
+        if (!editingRoundId || !editingRoundName.trim()) return;
+        await apiCall("/api/admin/rounds", {
+            method: "PUT",
+            body: JSON.stringify({
+                id: editingRoundId,
+                name: editingRoundName.trim(),
+            }),
+        });
+        editingRoundId = null;
+        editingRoundName = "";
+        await loadRounds();
+    }
 
-async function removeRound(id: number) {
-	if (
-		!confirm(
-			"Are you sure you want to delete this round and all its questions?",
-		)
-	)
-		return;
-	await apiCall("/api/admin/rounds", {
-		method: "DELETE",
-		body: JSON.stringify({ id }),
-	});
-	await loadRounds();
-}
+    async function removeRound(id: number) {
+        if (
+            !confirm(
+                "Are you sure you want to delete this round and all its questions?",
+            )
+        )
+            return;
+        await apiCall("/api/admin/rounds", {
+            method: "DELETE",
+            body: JSON.stringify({ id }),
+        });
+        await loadRounds();
+    }
 
-// Question management
-async function addQuestion() {
-	if (!selectedRoundId || !newQuestionText.trim()) return;
-	await apiCall("/api/admin/questions", {
-		method: "POST",
-		body: JSON.stringify({
-			roundId: selectedRoundId,
-			text: newQuestionText.trim(),
-			maxPoints: newQuestionPoints,
-		}),
-	});
-	newQuestionText = "";
-	newQuestionPoints = 1;
-	await loadRounds();
-}
+    // Question management
+    async function addQuestion() {
+        if (!selectedRoundId || !newQuestionText.trim()) return;
+        await apiCall("/api/admin/questions", {
+            method: "POST",
+            body: JSON.stringify({
+                roundId: selectedRoundId,
+                text: newQuestionText.trim(),
+                maxPoints: newQuestionPoints,
+            }),
+        });
+        newQuestionText = "";
+        newQuestionPoints = 1;
+        await loadRounds();
+    }
 
-async function removeQuestion(id: number) {
-	if (!confirm("Are you sure you want to delete this question?")) return;
-	await apiCall("/api/admin/questions", {
-		method: "DELETE",
-		body: JSON.stringify({ id }),
-	});
-	await loadRounds();
-}
+    async function removeQuestion(id: number) {
+        if (!confirm("Are you sure you want to delete this question?")) return;
+        await apiCall("/api/admin/questions", {
+            method: "DELETE",
+            body: JSON.stringify({ id }),
+        });
+        await loadRounds();
+    }
 
-// Quiz control
-async function startQuestion(questionId: number) {
-	await apiCall("/api/admin/quiz", {
-		method: "POST",
-		body: JSON.stringify({ action: "start-question", questionId }),
-	});
-	activeQuestionId = questionId;
-	await loadAnswers(questionId);
-	await loadRounds();
-}
+    // Quiz control
+    async function startQuestion(questionId: number) {
+        await apiCall("/api/admin/quiz", {
+            method: "POST",
+            body: JSON.stringify({ action: "start-question", questionId }),
+        });
+        activeQuestionId = questionId;
+        await loadAnswers(questionId);
+        await loadRounds();
+    }
 
-async function closeQuestion(questionId: number) {
-	await apiCall("/api/admin/quiz", {
-		method: "POST",
-		body: JSON.stringify({ action: "close-question", questionId }),
-	});
-	await loadRounds();
-}
+    async function closeQuestion(questionId: number) {
+        await apiCall("/api/admin/quiz", {
+            method: "POST",
+            body: JSON.stringify({ action: "close-question", questionId }),
+        });
+        await loadRounds();
+    }
 
-async function endQuiz() {
-	await apiCall("/api/admin/quiz", {
-		method: "POST",
-		body: JSON.stringify({ action: "end-quiz" }),
-	});
-	activeQuestionId = null;
-	await loadRounds();
-}
+    async function endQuiz() {
+        await apiCall("/api/admin/quiz", {
+            method: "POST",
+            body: JSON.stringify({ action: "end-quiz" }),
+        });
+        activeQuestionId = null;
+        await loadRounds();
+    }
 
-// Grading
-async function gradeAnswer(
-	answerId: number,
-	grading: "correct" | "wrong" | "partial",
-	points: number,
-) {
-	await apiCall("/api/admin/quiz", {
-		method: "POST",
-		body: JSON.stringify({
-			action: "grade-answer",
-			answerId,
-			grading,
-			points,
-		}),
-	});
-	if (activeQuestionId) {
-		await loadAnswers(activeQuestionId);
-	}
-	await loadScoreboard();
-}
+    // Grading
+    async function gradeAnswer(
+        answerId: number,
+        grading: "correct" | "wrong" | "partial",
+        points: number,
+    ) {
+        await apiCall("/api/admin/quiz", {
+            method: "POST",
+            body: JSON.stringify({
+                action: "grade-answer",
+                answerId,
+                grading,
+                points,
+            }),
+        });
+        if (activeQuestionId) {
+            await loadAnswers(activeQuestionId);
+        }
+        await loadScoreboard();
+    }
 
-function logout() {
-	localStorage.removeItem("isAdmin");
-	localStorage.removeItem("adminToken");
-	localStorage.removeItem("adminPassword");
-	socket?.disconnect();
-	goto("/admin");
-}
+    function logout() {
+        localStorage.removeItem("isAdmin");
+        localStorage.removeItem("adminToken");
+        localStorage.removeItem("adminPassword");
+        socket?.disconnect();
+        goto("/admin");
+    }
 
-function getActiveQuestion(): Question | null {
-	if (!activeQuestionId) return null;
-	return questionMap.get(activeQuestionId) || null;
-}
+    function getActiveQuestion(): Question | null {
+        if (!activeQuestionId) return null;
+        return questionMap.get(activeQuestionId) || null;
+    }
 
-function getActiveRound(): Round | null {
-	const question = getActiveQuestion();
-	if (!question) return null;
-	return roundMap.get(question.round_id) || null;
-}
+    function getActiveRound(): Round | null {
+        const question = getActiveQuestion();
+        if (!question) return null;
+        return roundMap.get(question.round_id) || null;
+    }
 
-function getQuestionIndex(questionId: number): number {
-	const question = questionMap.get(questionId);
-	if (!question) return -1;
-	const round = roundMap.get(question.round_id);
-	if (!round) return -1;
-	return round.questions.findIndex((q) => q.id === questionId);
-}
+    function getQuestionIndex(questionId: number): number {
+        const question = questionMap.get(questionId);
+        if (!question) return -1;
+        const round = roundMap.get(question.round_id);
+        if (!round) return -1;
+        return round.questions.findIndex((q) => q.id === questionId);
+    }
 </script>
 
 <div class="container">
@@ -392,28 +397,36 @@ function getQuestionIndex(questionId: number): number {
         <button
             class="tab"
             class:active={activeTab === "teams"}
-            onclick={() => (activeTab = "teams")}
+            onclick={() => {
+                activeTab = "teams";
+            }}
         >
             Teams ({teams.length})
         </button>
         <button
             class="tab"
             class:active={activeTab === "rounds"}
-            onclick={() => (activeTab = "rounds")}
+            onclick={() => {
+                activeTab = "rounds";
+            }}
         >
             Rounds & Questions
         </button>
         <button
             class="tab"
             class:active={activeTab === "live"}
-            onclick={() => (activeTab = "live")}
+            onclick={() => {
+                activeTab = "live";
+            }}
         >
             Live Quiz
         </button>
         <button
             class="tab"
             class:active={activeTab === "scoreboard"}
-            onclick={() => (activeTab = "scoreboard")}
+            onclick={() => {
+                activeTab = "scoreboard";
+            }}
         >
             Scoreboard
         </button>
