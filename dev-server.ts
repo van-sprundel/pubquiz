@@ -8,15 +8,6 @@ import { setupSocketHandlers, type DbFunctions } from './src/lib/socket-handlers
 // Load environment variables
 config();
 
-const SOCKET_PORT = parseInt(process.env.SOCKET_PORT || '3001', 10);
-const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || 'admin';
-
-// Validate required env
-if (!process.env.ADMIN_PASSWORD) {
-	console.warn('⚠️  ADMIN_PASSWORD not set, using default "admin"');
-}
-
-// Start Vite dev server
 const vite = spawn('npx', ['vite', 'dev', '--port', '5173'], {
 	stdio: 'inherit',
 	shell: true
@@ -67,15 +58,11 @@ initDb().then(() => {
 	});
 });
 
-// Clean up on exit
-process.on('SIGINT', () => {
+function handleExit() {
 	vite.kill();
 	httpServer.close();
 	process.exit();
-});
+}
 
-process.on('SIGTERM', () => {
-	vite.kill();
-	httpServer.close();
-	process.exit();
-});
+process.on('SIGINT', handleExit);
+process.on('SIGTERM', handleExit);
