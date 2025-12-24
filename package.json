@@ -14,6 +14,7 @@
     "@sveltejs/kit": "^2.0.0",
     "@sveltejs/vite-plugin-svelte": "^5.0.0",
     "@types/better-sqlite3": "^7.6.11",
+    "@types/jsonwebtoken": "^9.0.10",
     "@types/node": "^22.0.0",
     "svelte": "^5.0.0",
     "svelte-check": "^4.0.0",
@@ -24,7 +25,9 @@
   "dependencies": {
     "better-sqlite3": "^11.6.0",
     "dotenv": "^16.4.5",
+    "jsonwebtoken": "^9.0.3",
     "socket.io": "^4.8.1",
-    "socket.io-client": "^4.8.1"
+    "socket.io-client": "^4.8.1",
+    "zod": "^4.2.1"
   }
 }

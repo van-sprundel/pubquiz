@@ -144,19 +144,32 @@
 		saving = true;
 		const questionId = quizState.activeQuestion.id;
 		const submittedText = answer;
+
 		socket.emit('submit-answer', {
 			questionId,
 			text: submittedText
+		}, (response) => {
+			saving = false;
+			if (response?.success) {
+				lastSaved = new Date().toLocaleTimeString();
+				submittedAnswer = submittedText;
+				hasUnsavedChanges = false;
+				// Clear local draft since it's now submitted
+				clearLocalAnswer(questionId);
+			} else {
+				// Show error - answer wasn't saved
+				console.error('Failed to submit answer:', response?.error);
+				// Keep hasUnsavedChanges true so user knows to retry
+			}
 		});
 
-		// Optimistic update
+		// Fallback timeout in case server doesn't respond
 		setTimeout(() => {
-			saving = false;
-			lastSaved = new Date().toLocaleTimeString();
-			submittedAnswer = submittedText;
-			// Clear local draft since it's now submitted
-			clearLocalAnswer(questionId);
-		}, 300);
+			if (saving) {
+				saving = false;
+				console.warn('Answer submission timed out');
+			}
+		}, 5000);
 	}
 
 	function leaveQuiz() {

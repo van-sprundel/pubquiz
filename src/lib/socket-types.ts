@@ -12,9 +12,14 @@ export interface ServerToClientEvents {
 	error: (message: string) => void;
 }
 
+export interface SubmitAnswerResponse {
+	success: boolean;
+	error?: string;
+}
+
 export interface ClientToServerEvents {
 	'join-team': (code: string, callback: (response: JoinResponse) => void) => void;
-	'submit-answer': (data: { questionId: number; text: string }) => void;
+	'submit-answer': (data: { questionId: number; text: string }, callback?: (response: SubmitAnswerResponse) => void) => void;
 	'admin-auth': (password: string, callback: (success: boolean) => void) => void;
 	'get-state': () => void;
 }
