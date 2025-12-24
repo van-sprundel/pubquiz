@@ -1,4 +1,4 @@
-import Database from 'better-sqlite3';
+import { Database } from 'bun:sqlite';
 import { fileURLToPath } from 'url';
 import { dirname, join } from 'path';
 
@@ -108,63 +108,63 @@ export interface QuizState {
 
 // Rounds
 export function getRounds(): Round[] {
-	return db.prepare('SELECT * FROM rounds ORDER BY order_num').all() as Round[];
+	return db.query('SELECT * FROM rounds ORDER BY order_num').all() as Round[];
 }
 
 export function createRound(name: string): Round {
-	const maxOrder = db.prepare('SELECT COALESCE(MAX(order_num), -1) + 1 as next FROM rounds').get() as { next: number };
-	const result = db.prepare('INSERT INTO rounds (name, order_num) VALUES (?, ?)').run(name, maxOrder.next);
-	return db.prepare('SELECT * FROM rounds WHERE id = ?').get(result.lastInsertRowid) as Round;
+	const maxOrder = db.query('SELECT COALESCE(MAX(order_num), -1) + 1 as next FROM rounds').get() as { next: number };
+	db.query('INSERT INTO rounds (name, order_num) VALUES (?, ?)').run(name, maxOrder.next);
+	return db.query('SELECT * FROM rounds WHERE id = ?').get(db.lastInsertRowid) as Round;
 }
 
 export function updateRound(id: number, name: string): Round | null {
-	db.prepare('UPDATE rounds SET name = ? WHERE id = ?').run(name, id);
-	return db.prepare('SELECT * FROM rounds WHERE id = ?').get(id) as Round | null;
+	db.query('UPDATE rounds SET name = ? WHERE id = ?').run(name, id);
+	return db.query('SELECT * FROM rounds WHERE id = ?').get(id) as Round | null;
 }
 
 export function deleteRound(id: number): void {
-	db.prepare('DELETE FROM rounds WHERE id = ?').run(id);
+	db.query('DELETE FROM rounds WHERE id = ?').run(id);
 }
 
 // Questions
 export function getQuestions(roundId?: number): Question[] {
 	if (roundId) {
-		return db.prepare('SELECT * FROM questions WHERE round_id = ? ORDER BY order_num').all(roundId) as Question[];
+		return db.query('SELECT * FROM questions WHERE round_id = ? ORDER BY order_num').all(roundId) as Question[];
 	}
-	return db.prepare('SELECT * FROM questions ORDER BY round_id, order_num').all() as Question[];
+	return db.query('SELECT * FROM questions ORDER BY round_id, order_num').all() as Question[];
 }
 
 export function getQuestion(id: number): Question | null {
-	return db.prepare('SELECT * FROM questions WHERE id = ?').get(id) as Question | null;
+	return db.query('SELECT * FROM questions WHERE id = ?').get(id) as Question | null;
 }
 
 export function createQuestion(roundId: number, text: string, maxPoints: number = 1): Question {
-	const maxOrder = db.prepare('SELECT COALESCE(MAX(order_num), -1) + 1 as next FROM questions WHERE round_id = ?').get(roundId) as { next: number };
-	const result = db.prepare('INSERT INTO questions (round_id, text, max_points, order_num) VALUES (?, ?, ?, ?)').run(roundId, text, maxPoints, maxOrder.next);
-	return db.prepare('SELECT * FROM questions WHERE id = ?').get(result.lastInsertRowid) as Question;
+	const maxOrder = db.query('SELECT COALESCE(MAX(order_num), -1) + 1 as next FROM questions WHERE round_id = ?').get(roundId) as { next: number };
+	db.query('INSERT INTO questions (round_id, text, max_points, order_num) VALUES (?, ?, ?, ?)').run(roundId, text, maxPoints, maxOrder.next);
+	return db.query('SELECT * FROM questions WHERE id = ?').get(db.lastInsertRowid) as Question;
 }
 
 export function updateQuestion(id: number, text: string, maxPoints: number): Question | null {
-	db.prepare('UPDATE questions SET text = ?, max_points = ? WHERE id = ?').run(text, maxPoints, id);
-	return db.prepare('SELECT * FROM questions WHERE id = ?').get(id) as Question | null;
+	db.query('UPDATE questions SET text = ?, max_points = ? WHERE id = ?').run(text, maxPoints, id);
+	return db.query('SELECT * FROM questions WHERE id = ?').get(id) as Question | null;
 }
 
 export function deleteQuestion(id: number): void {
-	db.prepare('DELETE FROM questions WHERE id = ?').run(id);
+	db.query('DELETE FROM questions WHERE id = ?').run(id);
 }
 
 export function setQuestionStatus(id: number, status: 'pending' | 'active' | 'closed'): Question | null {
-	db.prepare('UPDATE questions SET status = ? WHERE id = ?').run(status, id);
-	return db.prepare('SELECT * FROM questions WHERE id = ?').get(id) as Question | null;
+	db.query('UPDATE questions SET status = ? WHERE id = ?').run(status, id);
+	return db.query('SELECT * FROM questions WHERE id = ?').get(id) as Question | null;
 }
 
 // Teams
 export function getTeams(): Team[] {
-	return db.prepare('SELECT * FROM teams ORDER BY name').all() as Team[];
+	return db.query('SELECT * FROM teams ORDER BY name').all() as Team[];
 }
 
 export function getTeamByCode(code: string): Team | null {
-	return db.prepare('SELECT * FROM teams WHERE code = ?').get(code) as Team | null;
+	return db.query('SELECT * FROM teams WHERE code = ?').get(code) as Team | null;
 }
 
 export function createTeam(name: string): Team {
@@ -175,24 +175,24 @@ export function createTeam(name: string): Team {
 		code = String(Math.floor(1000 + Math.random() * 9000));
 		attempts++;
 		if (attempts > 100) throw new Error('Could not generate unique code');
-	} while (db.prepare('SELECT 1 FROM teams WHERE code = ?').get(code));
+	} while (db.query('SELECT 1 FROM teams WHERE code = ?').get(code));
 
-	const result = db.prepare('INSERT INTO teams (name, code) VALUES (?, ?)').run(name, code);
-	return db.prepare('SELECT * FROM teams WHERE id = ?').get(result.lastInsertRowid) as Team;
+	db.query('INSERT INTO teams (name, code) VALUES (?, ?)').run(name, code);
+	return db.query('SELECT * FROM teams WHERE id = ?').get(db.lastInsertRowid) as Team;
 }
 
 export function updateTeam(id: number, name: string): Team | null {
-	db.prepare('UPDATE teams SET name = ? WHERE id = ?').run(name, id);
-	return db.prepare('SELECT * FROM teams WHERE id = ?').get(id) as Team | null;
+	db.query('UPDATE teams SET name = ? WHERE id = ?').run(name, id);
+	return db.query('SELECT * FROM teams WHERE id = ?').get(id) as Team | null;
 }
 
 export function deleteTeam(id: number): void {
-	db.prepare('DELETE FROM teams WHERE id = ?').run(id);
+	db.query('DELETE FROM teams WHERE id = ?').run(id);
 }
 
 // Answers
 export function getAnswers(questionId: number): (Answer & { team_name: string })[] {
-	return db.prepare(`
+	return db.query(`
 		SELECT a.*, t.name as team_name
 		FROM answers a
 		JOIN teams t ON a.team_id = t.id
@@ -202,27 +202,27 @@ export function getAnswers(questionId: number): (Answer & { team_name: string })
 }
 
 export function getTeamAnswer(questionId: number, teamId: number): Answer | null {
-	return db.prepare('SELECT * FROM answers WHERE question_id = ? AND team_id = ?').get(questionId, teamId) as Answer | null;
+	return db.query('SELECT * FROM answers WHERE question_id = ? AND team_id = ?').get(questionId, teamId) as Answer | null;
 }
 
 export function upsertAnswer(questionId: number, teamId: number, text: string): Answer {
-	db.prepare(`
+	db.query(`
 		INSERT INTO answers (question_id, team_id, text, updated_at)
 		VALUES (?, ?, ?, CURRENT_TIMESTAMP)
 		ON CONFLICT(question_id, team_id)
 		DO UPDATE SET text = ?, updated_at = CURRENT_TIMESTAMP
 	`).run(questionId, teamId, text, text);
-	return db.prepare('SELECT * FROM answers WHERE question_id = ? AND team_id = ?').get(questionId, teamId) as Answer;
+	return db.query('SELECT * FROM answers WHERE question_id = ? AND team_id = ?').get(questionId, teamId) as Answer;
 }
 
 export function gradeAnswer(answerId: number, grading: 'correct' | 'wrong' | 'partial', points: number): Answer | null {
-	db.prepare('UPDATE answers SET grading = ?, points = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?').run(grading, points, answerId);
-	return db.prepare('SELECT * FROM answers WHERE id = ?').get(answerId) as Answer | null;
+	db.query('UPDATE answers SET grading = ?, points = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?').run(grading, points, answerId);
+	return db.query('SELECT * FROM answers WHERE id = ?').get(answerId) as Answer | null;
 }
 
 // Quiz State
 export function getQuizState(): QuizState {
-	const state = db.prepare('SELECT * FROM quiz_state WHERE id = 1').get() as { active_question_id: number | null; scoreboard_visible: number };
+	const state = db.query('SELECT * FROM quiz_state WHERE id = 1').get() as { active_question_id: number | null; scoreboard_visible: number };
 	return {
 		active_question_id: state.active_question_id,
 		scoreboard_visible: state.scoreboard_visible === 1
@@ -230,16 +230,16 @@ export function getQuizState(): QuizState {
 }
 
 export function setActiveQuestion(questionId: number | null): void {
-	db.prepare('UPDATE quiz_state SET active_question_id = ? WHERE id = 1').run(questionId);
+	db.query('UPDATE quiz_state SET active_question_id = ? WHERE id = 1').run(questionId);
 }
 
 export function setScoreboardVisible(visible: boolean): void {
-	db.prepare('UPDATE quiz_state SET scoreboard_visible = ? WHERE id = 1').run(visible ? 1 : 0);
+	db.query('UPDATE quiz_state SET scoreboard_visible = ? WHERE id = 1').run(visible ? 1 : 0);
 }
 
 // Scoreboard
 export function getScoreboard(): { team_id: number; team_name: string; total_points: number }[] {
-	return db.prepare(`
+	return db.query(`
 		SELECT t.id as team_id, t.name as team_name, COALESCE(SUM(a.points), 0) as total_points
 		FROM teams t
 		LEFT JOIN answers a ON t.id = a.team_id AND a.points IS NOT NULL
