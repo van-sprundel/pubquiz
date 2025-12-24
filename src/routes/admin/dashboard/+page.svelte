@@ -71,6 +71,28 @@
 
 	let adminPassword = $state('');
 
+	async function reAuthenticate(): Promise<boolean> {
+		const savedPassword = localStorage.getItem('adminPassword');
+		if (!savedPassword) return false;
+
+		try {
+			const response = await fetch('/api/admin/auth', {
+				method: 'POST',
+				headers: { 'Content-Type': 'application/json' },
+				body: JSON.stringify({ password: savedPassword })
+			});
+			const data = await response.json();
+			if (data.success) {
+				token = data.token;
+				localStorage.setItem('adminToken', data.token);
+				return true;
+			}
+		} catch (e) {
+			console.error('Re-auth failed:', e);
+		}
+		return false;
+	}
+
 	onMount(async () => {
 		if (!browser) return;
 
@@ -85,6 +107,26 @@
 
 		token = savedToken;
 		adminPassword = savedPassword;
+
+		// Test if token is still valid, re-authenticate if not
+		try {
+			const testResponse = await fetch('/api/admin/teams', {
+				headers: { 'Authorization': `Bearer ${token}` }
+			});
+			if (testResponse.status === 401) {
+				// Token expired (server restarted), try to re-authenticate
+				const reAuthed = await reAuthenticate();
+				if (!reAuthed) {
+					localStorage.removeItem('isAdmin');
+					localStorage.removeItem('adminToken');
+					localStorage.removeItem('adminPassword');
+					goto('/admin');
+					return;
+				}
+			}
+		} catch (e) {
+			console.error('Token validation failed:', e);
+		}
 
 		// Connect socket for real-time updates
 		socket = createSocket();
