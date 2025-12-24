@@ -32,11 +32,11 @@
     }
 
     interface Answer {
-        id: number;
-        question_id: number;
+        id: number | null;
+        question_id: number | null;
         team_id: number;
         team_name: string;
-        text: string;
+        text: string | null;
         points: number | null;
         grading: "correct" | "wrong" | "partial" | null;
     }
@@ -687,15 +687,20 @@
                 </div>
 
                 {#if currentAnswers.length === 0}
-                    <p class="text-muted">No answers submitted yet</p>
+                    <p class="text-muted">No teams yet</p>
                 {:else}
+                    {@const activeQuestion = getActiveQuestion()}
                     <div class="answer-grid mt-1">
                         {#each currentAnswers as answer}
-                            {@const activeQuestion = getActiveQuestion()}
-                            <div class="answer-item">
+                            {@const hasAnswered = answer.id !== null}
+                            <div class="answer-item" class:no-answer={!hasAnswered}>
                                 <div class="team-name">{answer.team_name}</div>
                                 <div class="answer-text">
-                                    {answer.text || "(no answer)"}
+                                    {#if hasAnswered}
+                                        {answer.text || "(empty)"}
+                                    {:else}
+                                        <span class="text-muted">(waiting...)</span>
+                                    {/if}
                                 </div>
                                 <div class="grading-buttons">
                                     <button
@@ -705,11 +710,12 @@
                                             : ''}"
                                         onclick={() =>
                                             gradeAnswer(
-                                                answer.id,
+                                                answer.id!,
                                                 "correct",
                                                 activeQuestion?.max_points || 1,
                                             )}
                                         title="Correct"
+                                        disabled={!hasAnswered}
                                     >
                                         ✓
                                     </button>
@@ -718,8 +724,9 @@
                                             ? 'danger'
                                             : ''}"
                                         onclick={() =>
-                                            gradeAnswer(answer.id, "wrong", 0)}
+                                            gradeAnswer(answer.id!, "wrong", 0)}
                                         title="Wrong"
+                                        disabled={!hasAnswered}
                                     >
                                         ✗
                                     </button>
@@ -731,6 +738,7 @@
                                         step="0.5"
                                         value={answer.points ?? ""}
                                         placeholder="pts"
+                                        disabled={!hasAnswered}
                                         onchange={(e) => {
                                             const pts = parseFloat(
                                                 (e.target as HTMLInputElement)
@@ -738,7 +746,7 @@
                                             );
                                             if (!isNaN(pts)) {
                                                 gradeAnswer(
-                                                    answer.id,
+                                                    answer.id!,
                                                     "partial",
                                                     pts,
                                                 );

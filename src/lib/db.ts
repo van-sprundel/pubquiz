@@ -224,16 +224,25 @@ export function deleteTeam(id: number): void {
 // Answers
 export function getAnswers(
 	questionId: number,
-): (Answer & { team_name: string })[] {
+): (Partial<Answer> & { team_id: number; team_name: string })[] {
+	// Return all teams with their answers (or null if they haven't answered)
 	return db
 		.query(`
-		SELECT a.*, t.name as team_name
-		FROM answers a
-		JOIN teams t ON a.team_id = t.id
-		WHERE a.question_id = ?
+		SELECT
+			t.id as team_id,
+			t.name as team_name,
+			a.id,
+			a.question_id,
+			a.text,
+			a.points,
+			a.grading,
+			a.created_at,
+			a.updated_at
+		FROM teams t
+		LEFT JOIN answers a ON t.id = a.team_id AND a.question_id = ?
 		ORDER BY t.name
 	`)
-		.all(questionId) as (Answer & { team_name: string })[];
+		.all(questionId) as (Partial<Answer> & { team_id: number; team_name: string })[];
 }
 
 export function getTeamAnswer(
@@ -250,11 +259,12 @@ export function upsertAnswer(
 	teamId: number,
 	text: string,
 ): Answer {
+	// Reset points and grading when answer is updated
 	db.query(`
 		INSERT INTO answers (question_id, team_id, text, updated_at)
 		VALUES (?, ?, ?, CURRENT_TIMESTAMP)
 		ON CONFLICT(question_id, team_id)
-		DO UPDATE SET text = ?, updated_at = CURRENT_TIMESTAMP
+		DO UPDATE SET text = ?, points = NULL, grading = NULL, updated_at = CURRENT_TIMESTAMP
 	`).run(questionId, teamId, text, text);
 	return db
 		.query("SELECT * FROM answers WHERE question_id = ? AND team_id = ?")
