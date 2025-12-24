@@ -11,27 +11,24 @@ import {
 	getScoreboard,
 	setScoreboardVisible,
 	getRounds,
-	getQuestions
+	getQuestions,
+	getTeamByCode,
+	getTeamAnswer,
+	upsertAnswer
 } from '$lib/db';
 import { getIO } from '$lib/socket-server';
+import { getQuestionPayload, type DbFunctions } from '$lib/socket-handlers';
 
-function getQuestionPayload(questionId: number) {
-	const question = getQuestion(questionId);
-	if (!question) return null;
-
-	const rounds = getRounds();
-	const round = rounds.find(r => r.id === question.round_id);
-	const questions = getQuestions(question.round_id);
-	const questionIndex = questions.findIndex(q => q.id === questionId);
-
-	return {
-		id: question.id,
-		text: question.text,
-		roundName: round?.name || 'Unknown Round',
-		questionNumber: questionIndex + 1,
-		maxPoints: question.max_points
-	};
-}
+// Create db functions object for the centralized helper
+const dbFunctions: DbFunctions = {
+	getTeamByCode,
+	getQuestion,
+	getQuestions,
+	getRounds,
+	getQuizState,
+	getTeamAnswer,
+	upsertAnswer
+};
 
 // GET current state
 export const GET: RequestHandler = async ({ request, url }) => {
@@ -80,7 +77,7 @@ export const POST: RequestHandler = async ({ request }) => {
 			setQuestionStatus(questionId, 'active');
 			setActiveQuestion(questionId);
 
-			const questionPayload = getQuestionPayload(questionId);
+			const questionPayload = getQuestionPayload(dbFunctions, questionId);
 
 			// Broadcast to all participants
 			if (io) {

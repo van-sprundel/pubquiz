@@ -58,6 +58,10 @@
 	let activeQuestionId = $state<number | null>(null);
 	let connectedTeams = $state<Set<number>>(new Set());
 
+	// Lookup maps for O(1) access
+	let questionMap = $state<Map<number, Question>>(new Map());
+	let roundMap = $state<Map<number, Round>>(new Map());
+
 	// Forms
 	let newTeamName = $state('');
 	let newRoundName = $state('');
@@ -180,6 +184,17 @@
 
 	async function loadRounds() {
 		rounds = await apiCall('/api/admin/rounds');
+		// Build lookup maps for O(1) access
+		const newQuestionMap = new Map<number, Question>();
+		const newRoundMap = new Map<number, Round>();
+		for (const round of rounds) {
+			newRoundMap.set(round.id, round);
+			for (const question of round.questions) {
+				newQuestionMap.set(question.id, question);
+			}
+		}
+		questionMap = newQuestionMap;
+		roundMap = newRoundMap;
 	}
 
 	async function loadScoreboard() {
@@ -321,21 +336,21 @@
 
 	function getActiveQuestion(): Question | null {
 		if (!activeQuestionId) return null;
-		for (const round of rounds) {
-			const q = round.questions.find(q => q.id === activeQuestionId);
-			if (q) return q;
-		}
-		return null;
+		return questionMap.get(activeQuestionId) || null;
 	}
 
 	function getActiveRound(): Round | null {
-		if (!activeQuestionId) return null;
-		for (const round of rounds) {
-			if (round.questions.some(q => q.id === activeQuestionId)) {
-				return round;
-			}
-		}
-		return null;
+		const question = getActiveQuestion();
+		if (!question) return null;
+		return roundMap.get(question.round_id) || null;
+	}
+
+	function getQuestionIndex(questionId: number): number {
+		const question = questionMap.get(questionId);
+		if (!question) return -1;
+		const round = roundMap.get(question.round_id);
+		if (!round) return -1;
+		return round.questions.findIndex(q => q.id === questionId);
 	}
 </script>
 
@@ -505,7 +520,7 @@
 				<div class="mb-2">
 					<p class="text-muted mb-1">Currently Active:</p>
 					<p style="font-size: 1.25rem;">
-						<strong>{activeRound?.name}</strong> - Q{activeRound?.questions.findIndex(q => q.id === activeQuestionId)! + 1}
+						<strong>{activeRound?.name}</strong> - Q{getQuestionIndex(activeQuestionId!) + 1}
 					</p>
 					<p>{activeQuestion?.text}</p>
 					<p class="text-muted">({activeQuestion?.max_points} points)</p>
