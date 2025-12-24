@@ -18,6 +18,8 @@ db.exec(`
 		max_points REAL NOT NULL DEFAULT 1,
 		order_num INTEGER NOT NULL DEFAULT 0,
 		status TEXT NOT NULL DEFAULT 'pending',
+		media_url TEXT,
+		media_type TEXT,
 		created_at TEXT DEFAULT CURRENT_TIMESTAMP,
 		FOREIGN KEY (round_id) REFERENCES rounds(id) ON DELETE CASCADE
 	);
@@ -52,6 +54,18 @@ db.exec(`
 	INSERT OR IGNORE INTO quiz_state (id, active_question_id, scoreboard_visible) VALUES (1, NULL, 0);
 `);
 
+// Migrations for existing databases
+try {
+	db.exec(`ALTER TABLE questions ADD COLUMN media_url TEXT`);
+} catch {
+	// Column already exists
+}
+try {
+	db.exec(`ALTER TABLE questions ADD COLUMN media_type TEXT`);
+} catch {
+	// Column already exists
+}
+
 // Types
 export interface Round {
 	id: number;
@@ -67,6 +81,8 @@ export interface Question {
 	max_points: number;
 	order_num: number;
 	status: "pending" | "active" | "closed";
+	media_url: string | null;
+	media_type: "image" | "video" | "audio" | null;
 	created_at: string;
 }
 
@@ -156,10 +172,14 @@ export function updateQuestion(
 	id: number,
 	text: string,
 	maxPoints: number,
+	mediaUrl?: string | null,
+	mediaType?: "image" | "video" | "audio" | null,
 ): Question | null {
-	db.query("UPDATE questions SET text = ?, max_points = ? WHERE id = ?").run(
+	db.query("UPDATE questions SET text = ?, max_points = ?, media_url = ?, media_type = ? WHERE id = ?").run(
 		text,
 		maxPoints,
+		mediaUrl ?? null,
+		mediaType ?? null,
 		id,
 	);
 	return db

@@ -86,7 +86,14 @@
 			"questionPlaceholder": "Question text",
 			"confirmDeleteRound": "Are you sure you want to delete this round and all its questions?",
 			"confirmDeleteQuestion": "Are you sure you want to delete this question?",
-			"dragToReorder": "Drag to reorder"
+			"dragToReorder": "Drag to reorder",
+			"editQuestion": "Edit Question",
+			"media": "Media",
+			"uploadMedia": "Upload Media",
+			"removeMedia": "Remove Media",
+			"hasMedia": "Has media",
+			"uploading": "Uploading...",
+			"saveChanges": "Save Changes"
 		},
 		"live": {
 			"quizControl": "Quiz Control",
@@ -104,12 +111,24 @@
 		},
 		"scoreboard": {
 			"title": "Scoreboard",
-			"noScores": "No scores yet"
+			"noScores": "No scores yet",
+			"openExternal": "Open Display"
 		},
 		"status": {
 			"pending": "pending",
 			"active": "active",
 			"closed": "closed"
 		}
+	},
+	"scoreboard": {
+		"title": "Scoreboard",
+		"noScores": "No scores yet",
+		"startReveal": "Start Reveal",
+		"revealNext": "Reveal Next",
+		"remaining": "remaining",
+		"autoReveal": "Auto Reveal",
+		"pauseAuto": "Pause Auto",
+		"revealAll": "Show All",
+		"reset": "Reset"
 	}
 }

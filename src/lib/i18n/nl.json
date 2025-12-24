@@ -86,7 +86,14 @@
 			"questionPlaceholder": "Vraagtekst",
 			"confirmDeleteRound": "Weet je zeker dat je deze ronde en alle vragen wilt verwijderen?",
 			"confirmDeleteQuestion": "Weet je zeker dat je deze vraag wilt verwijderen?",
-			"dragToReorder": "Sleep om te herschikken"
+			"dragToReorder": "Sleep om te herschikken",
+			"editQuestion": "Vraag Bewerken",
+			"media": "Media",
+			"uploadMedia": "Media Uploaden",
+			"removeMedia": "Media Verwijderen",
+			"hasMedia": "Heeft media",
+			"uploading": "Uploaden...",
+			"saveChanges": "Wijzigingen Opslaan"
 		},
 		"live": {
 			"quizControl": "Quiz Besturing",
@@ -104,12 +111,24 @@
 		},
 		"scoreboard": {
 			"title": "Scorebord",
-			"noScores": "Nog geen scores"
+			"noScores": "Nog geen scores",
+			"openExternal": "Open Display"
 		},
 		"status": {
 			"pending": "wachtend",
 			"active": "actief",
 			"closed": "gesloten"
 		}
+	},
+	"scoreboard": {
+		"title": "Scorebord",
+		"noScores": "Nog geen scores",
+		"startReveal": "Start Onthulling",
+		"revealNext": "Volgende Onthullen",
+		"remaining": "over",
+		"autoReveal": "Auto Onthullen",
+		"pauseAuto": "Pauzeer Auto",
+		"revealAll": "Alles Tonen",
+		"reset": "Reset"
 	}
 }

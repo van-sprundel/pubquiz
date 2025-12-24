@@ -23,6 +23,8 @@
         max_points: number;
         order_num: number;
         status: "pending" | "active" | "closed";
+        media_url: string | null;
+        media_type: "image" | "video" | "audio" | null;
     }
 
     interface Round {
@@ -83,6 +85,14 @@
     // Drag and drop state
     let draggedQuestion = $state<{ id: number; roundId: number } | null>(null);
     let dragOverIndex = $state<number | null>(null);
+
+    // Edit question modal state
+    let editingQuestion = $state<Question | null>(null);
+    let editQuestionText = $state("");
+    let editQuestionPoints = $state(1);
+    let editQuestionMediaUrl = $state<string | null>(null);
+    let editQuestionMediaType = $state<"image" | "video" | "audio" | null>(null);
+    let uploadingMedia = $state(false);
 
     let adminPassword = $state("");
 
@@ -308,6 +318,81 @@
             body: JSON.stringify({ id }),
         });
         await loadRounds();
+    }
+
+    // Edit question modal functions
+    function openEditQuestion(question: Question) {
+        editingQuestion = question;
+        editQuestionText = question.text;
+        editQuestionPoints = question.max_points;
+        editQuestionMediaUrl = question.media_url;
+        editQuestionMediaType = question.media_type;
+    }
+
+    function closeEditQuestion() {
+        editingQuestion = null;
+        editQuestionText = "";
+        editQuestionPoints = 1;
+        editQuestionMediaUrl = null;
+        editQuestionMediaType = null;
+    }
+
+    async function saveEditQuestion() {
+        if (!editingQuestion) return;
+
+        await apiCall("/api/admin/questions", {
+            method: "PUT",
+            body: JSON.stringify({
+                id: editingQuestion.id,
+                text: editQuestionText,
+                maxPoints: editQuestionPoints,
+                mediaUrl: editQuestionMediaUrl,
+                mediaType: editQuestionMediaType,
+            }),
+        });
+
+        closeEditQuestion();
+        await loadRounds();
+    }
+
+    async function handleMediaUpload(e: Event) {
+        const input = e.target as HTMLInputElement;
+        const file = input.files?.[0];
+        if (!file) return;
+
+        uploadingMedia = true;
+
+        const formData = new FormData();
+        formData.append("file", file);
+
+        try {
+            const response = await fetch("/api/admin/upload", {
+                method: "POST",
+                headers: {
+                    Authorization: `Bearer ${token}`,
+                },
+                body: formData,
+            });
+
+            const data = await response.json();
+            if (data.url) {
+                editQuestionMediaUrl = data.url;
+                editQuestionMediaType = data.mediaType;
+            } else {
+                alert(data.error || "Upload failed");
+            }
+        } catch (err) {
+            console.error("Upload error:", err);
+            alert("Upload failed");
+        } finally {
+            uploadingMedia = false;
+            input.value = "";
+        }
+    }
+
+    function removeMedia() {
+        editQuestionMediaUrl = null;
+        editQuestionMediaType = null;
     }
 
     // Drag and drop handlers
@@ -665,10 +750,21 @@
                                     <span class="text-muted"
                                         >({question.max_points} {$t("common.points")})</span
                                     >
+                                    {#if question.media_url}
+                                        <span class="media-badge" title={$t("admin.rounds.hasMedia")}>
+                                            {#if question.media_type === "image"}📷{:else if question.media_type === "video"}🎬{:else if question.media_type === "audio"}🎵{/if}
+                                        </span>
+                                    {/if}
                                 </div>
                                 <div class="question-actions">
                                     <span class="badge {question.status}"
                                         >{$t(`admin.status.${question.status}`)}</span
+                                    >
+                                    <button
+                                        class="small secondary"
+                                        onclick={() => openEditQuestion(question)}
+                                        title={$t("common.edit")}
+                                        >✎</button
                                     >
                                     <button
                                         class="small danger"
@@ -842,7 +938,10 @@
         <div class="card">
             <div class="flex justify-between items-center">
                 <h2>{$t("admin.scoreboard.title")}</h2>
-                <button class="small" onclick={loadScoreboard}>{$t("common.refresh")}</button>
+                <div class="flex gap-sm">
+                    <a href="/scoreboard" target="_blank" class="button small accent">{$t("admin.scoreboard.openExternal")}</a>
+                    <button class="small" onclick={loadScoreboard}>{$t("common.refresh")}</button>
+                </div>
             </div>
 
             {#if scoreboard.length === 0}
@@ -861,3 +960,82 @@
         </div>
     {/if}
 </div>
+
+<!-- Edit Question Modal -->
+{#if editingQuestion}
+    <div
+        class="modal-overlay"
+        onclick={closeEditQuestion}
+        onkeydown={(e) => e.key === "Escape" && closeEditQuestion()}
+        role="dialog"
+        aria-modal="true"
+        tabindex="-1"
+    >
+        <div class="modal" onclick={(e) => e.stopPropagation()} onkeydown={(e) => e.stopPropagation()} role="document">
+            <div class="modal-header">
+                <h2>{$t("admin.rounds.editQuestion")}</h2>
+                <button class="small secondary" onclick={closeEditQuestion}>×</button>
+            </div>
+
+            <div class="modal-body">
+                <div class="input-group">
+                    <label for="edit-question-text">{$t("admin.rounds.questionPlaceholder")}</label>
+                    <textarea
+                        id="edit-question-text"
+                        bind:value={editQuestionText}
+                        rows="3"
+                    ></textarea>
+                </div>
+
+                <div class="input-group">
+                    <label for="edit-question-points">{$t("common.points")}</label>
+                    <input
+                        id="edit-question-points"
+                        type="number"
+                        min="0.5"
+                        max="10"
+                        step="0.5"
+                        bind:value={editQuestionPoints}
+                    />
+                </div>
+
+                <div class="input-group">
+                    <span class="input-label">{$t("admin.rounds.media")}</span>
+
+                    {#if editQuestionMediaUrl}
+                        <div class="media-preview">
+                            {#if editQuestionMediaType === "image"}
+                                <img src={editQuestionMediaUrl} alt="Question media" />
+                            {:else if editQuestionMediaType === "video"}
+                                <video src={editQuestionMediaUrl} controls></video>
+                            {:else if editQuestionMediaType === "audio"}
+                                <audio src={editQuestionMediaUrl} controls></audio>
+                            {/if}
+                            <button class="small danger mt-1" onclick={removeMedia}>
+                                {$t("admin.rounds.removeMedia")}
+                            </button>
+                        </div>
+                    {:else}
+                        <div class="upload-area">
+                            <input
+                                type="file"
+                                accept="image/*,video/*,audio/*"
+                                onchange={handleMediaUpload}
+                                disabled={uploadingMedia}
+                                id="media-upload"
+                            />
+                            <label for="media-upload" class="upload-label">
+                                {uploadingMedia ? $t("admin.rounds.uploading") : $t("admin.rounds.uploadMedia")}
+                            </label>
+                        </div>
+                    {/if}
+                </div>
+            </div>
+
+            <div class="modal-footer">
+                <button class="secondary" onclick={closeEditQuestion}>{$t("common.cancel")}</button>
+                <button onclick={saveEditQuestion}>{$t("admin.rounds.saveChanges")}</button>
+            </div>
+        </div>
+    </div>
+{/if}

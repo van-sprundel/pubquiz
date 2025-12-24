@@ -17,6 +17,8 @@ export interface DbFunctions {
 		text: string;
 		max_points: number;
 		status: string;
+		media_url: string | null;
+		media_type: "image" | "video" | "audio" | null;
 	} | null;
 	getQuestions: (roundId: number) => { id: number }[];
 	getRounds: () => { id: number; name: string }[];
@@ -58,6 +60,8 @@ export function getQuestionPayload(
 		roundName: round?.name || "Unknown Round",
 		questionNumber: questionIndex + 1,
 		maxPoints: question.max_points,
+		mediaUrl: question.media_url,
+		mediaType: question.media_type,
 	};
 }
 

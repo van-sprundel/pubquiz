@@ -49,6 +49,8 @@ export interface QuestionPayload {
 	roundName: string;
 	questionNumber: number;
 	maxPoints: number;
+	mediaUrl: string | null;
+	mediaType: "image" | "video" | "audio" | null;
 }
 
 export interface JoinResponse {

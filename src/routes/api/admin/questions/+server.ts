@@ -37,12 +37,12 @@ export const PUT: RequestHandler = async ({ request }) => {
 	}
 
 	// Handle regular update
-	const { id, text, maxPoints } = body;
+	const { id, text, maxPoints, mediaUrl, mediaType } = body;
 	if (!id || !text) {
 		return json({ error: "ID and text are required" }, { status: 400 });
 	}
 
-	const question = updateQuestion(id, text, maxPoints || 1);
+	const question = updateQuestion(id, text, maxPoints || 1, mediaUrl, mediaType);
 	return json(question);
 };
 
