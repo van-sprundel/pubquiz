@@ -102,13 +102,11 @@ export function createRound(name: string): Round {
 	const maxOrder = db
 		.query("SELECT COALESCE(MAX(order_num), -1) + 1 as next FROM rounds")
 		.get() as { next: number };
-	db.query("INSERT INTO rounds (name, order_num) VALUES (?, ?)").run(
+	const result = db.query("INSERT INTO rounds (name, order_num) VALUES (?, ?) RETURNING *").get(
 		name,
 		maxOrder.next,
 	);
-	return db
-		.query("SELECT * FROM rounds WHERE id = ?")
-		.get(db.lastInsertRowid) as Round;
+	return result as Round;
 }
 
 export function updateRound(id: number, name: string): Round | null {
@@ -148,12 +146,10 @@ export function createQuestion(
 			"SELECT COALESCE(MAX(order_num), -1) + 1 as next FROM questions WHERE round_id = ?",
 		)
 		.get(roundId) as { next: number };
-	db.query(
-		"INSERT INTO questions (round_id, text, max_points, order_num) VALUES (?, ?, ?, ?)",
-	).run(roundId, text, maxPoints, maxOrder.next);
-	return db
-		.query("SELECT * FROM questions WHERE id = ?")
-		.get(db.lastInsertRowid) as Question;
+	const result = db.query(
+		"INSERT INTO questions (round_id, text, max_points, order_num) VALUES (?, ?, ?, ?) RETURNING *",
+	).get(roundId, text, maxPoints, maxOrder.next);
+	return result as Question;
 }
 
 export function updateQuestion(
@@ -206,10 +202,8 @@ export function createTeam(name: string): Team {
 		if (attempts > 100) throw new Error("Could not generate unique code");
 	} while (db.query("SELECT 1 FROM teams WHERE code = ?").get(code));
 
-	db.query("INSERT INTO teams (name, code) VALUES (?, ?)").run(name, code);
-	return db
-		.query("SELECT * FROM teams WHERE id = ?")
-		.get(db.lastInsertRowid) as Team;
+	const result = db.query("INSERT INTO teams (name, code) VALUES (?, ?) RETURNING *").get(name, code);
+	return result as Team;
 }
 
 export function updateTeam(id: number, name: string): Team | null {

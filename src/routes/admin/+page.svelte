@@ -3,8 +3,8 @@ import { onMount } from "svelte";
 import { goto } from "$app/navigation";
 
 let password = $state("");
-let _error = $state("");
-let _loading = $state(false);
+let error = $state("");
+let loading = $state(false);
 
 onMount(() => {
 	const isAdmin = localStorage.getItem("isAdmin");
@@ -13,10 +13,10 @@ onMount(() => {
 	}
 });
 
-async function _handleSubmit(e: Event) {
+async function handleSubmit(e: Event) {
 	e.preventDefault();
-	_error = "";
-	_loading = true;
+	error = "";
+	loading = true;
 
 	const response = await fetch("/api/admin/auth", {
 		method: "POST",
@@ -32,8 +32,8 @@ async function _handleSubmit(e: Event) {
 		localStorage.setItem("adminPassword", password);
 		goto("/admin/dashboard");
 	} else {
-		_error = "Invalid password";
-		_loading = false;
+		error = "Invalid password";
+		loading = false;
 	}
 }
 </script>

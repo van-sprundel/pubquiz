@@ -11,7 +11,7 @@ import type {
 } from "$lib/socket-types";
 
 let socket: Socket<ServerToClientEvents, ClientToServerEvents> | null = null;
-let _connected = $state(false);
+let connected = $state(false);
 let teamName = $state("");
 let teamCode = $state("");
 
@@ -24,8 +24,8 @@ let quizState = $state<QuizStatePayload>({
 let answer = $state("");
 let submittedAnswer = $state("");
 let saving = $state(false);
-let _lastSaved = $state("");
-let _hasUnsavedChanges = $state(false);
+let lastSaved = $state("");
+let hasUnsavedChanges = $state(false);
 
 // Track answers per question in localStorage
 function getStorageKey(questionId: number): string {
@@ -70,7 +70,7 @@ onMount(() => {
 	if (!socket) return;
 
 	socket.on("connect", () => {
-		_connected = true;
+		connected = true;
 		// Authenticate with team code
 		socket?.emit("join-team", teamCode, (response) => {
 			if (!response.success) {
@@ -85,7 +85,7 @@ onMount(() => {
 	});
 
 	socket.on("disconnect", () => {
-		_connected = false;
+		connected = false;
 	});
 
 	socket.on("quiz-state", (state) => {
@@ -94,7 +94,7 @@ onMount(() => {
 		if (state.myAnswer !== null) {
 			answer = state.myAnswer;
 			submittedAnswer = state.myAnswer;
-			_lastSaved = "Submitted";
+			lastSaved = "Submitted";
 		} else if (state.activeQuestion) {
 			const localAnswer = loadAnswerLocally(state.activeQuestion.id);
 			answer = localAnswer;
@@ -112,7 +112,7 @@ onMount(() => {
 		const localAnswer = loadAnswerLocally(question.id);
 		answer = localAnswer;
 		submittedAnswer = "";
-		_lastSaved = "";
+		lastSaved = "";
 	});
 
 	socket.on("question-closed", (questionId) => {
@@ -142,7 +142,7 @@ onDestroy(() => {
 	socket?.disconnect();
 });
 
-function _submitAnswer() {
+function submitAnswer() {
 	if (!quizState.activeQuestion || quizState.questionLocked || !socket) return;
 
 	saving = true;
@@ -158,9 +158,9 @@ function _submitAnswer() {
 		(response) => {
 			saving = false;
 			if (response?.success) {
-				_lastSaved = new Date().toLocaleTimeString();
+				lastSaved = new Date().toLocaleTimeString();
 				submittedAnswer = submittedText;
-				_hasUnsavedChanges = false;
+				hasUnsavedChanges = false;
 				// Clear local draft since it's now submitted
 				clearLocalAnswer(questionId);
 			} else {
@@ -180,7 +180,7 @@ function _submitAnswer() {
 	}, 5000);
 }
 
-function _leaveQuiz() {
+function leaveQuiz() {
 	localStorage.removeItem("teamCode");
 	localStorage.removeItem("teamName");
 	socket?.disconnect();
@@ -192,7 +192,7 @@ $effect(() => {
 	if (quizState.activeQuestion && !quizState.questionLocked) {
 		saveAnswerLocally(quizState.activeQuestion.id, answer);
 		// Mark as having unsaved changes if answer differs from last submitted
-		_hasUnsavedChanges = answer !== submittedAnswer;
+		hasUnsavedChanges = answer !== submittedAnswer;
 	}
 });
 </script>
