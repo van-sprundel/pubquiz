@@ -5,11 +5,10 @@ import { config } from 'dotenv';
 import type { ServerToClientEvents, ClientToServerEvents } from './src/lib/socket-types.js';
 import { setupSocketHandlers, type DbFunctions } from './src/lib/socket-handlers.js';
 
-// Load environment variables
-config();
+import { env } from './src/lib/config.js'; // Use validated env
 
-const SOCKET_PORT = parseInt(process.env.SOCKET_PORT || '3001', 10);
-const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || 'admin';
+const SOCKET_PORT = env.SOCKET_PORT;
+const ADMIN_PASSWORD = env.ADMIN_PASSWORD;
 
 // Validate required env
 if (!process.env.ADMIN_PASSWORD) {
