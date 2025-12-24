@@ -11,6 +11,8 @@ export const POST: RequestHandler = async ({ request }) => {
 
 	const team = getTeamByCode(code);
 
+	console.log(`[API] Validating code '${code}': ${team ? `Found team '${team.name}'` : 'Not found'}`);
+
 	if (team) {
 		return json({ valid: true, teamName: team.name });
 	} else {

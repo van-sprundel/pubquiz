@@ -101,6 +101,7 @@ export function setupSocketHandlers(
 
 		socket.on('join-team', (code, callback) => {
 			const team = db.getTeamByCode(code);
+			console.log(`[Socket] Validating code '${code}': ${team ? `Found team '${team.name}'` : 'Not found'}`);
 			if (!team) {
 				callback({ success: false, error: 'Invalid team code' });
 				return;
