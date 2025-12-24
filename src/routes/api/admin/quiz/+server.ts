@@ -81,7 +81,10 @@ export const POST: RequestHandler = async ({ request }) => {
 
 			// Broadcast to all participants
 			if (io) {
-				io.emit('question-active', questionPayload!);
+				if (!questionPayload) {
+					return json({ error: 'Could not find question data' }, { status: 404 });
+				}
+				io.emit('question-active', questionPayload);
 			}
 
 			return json({ success: true, question: questionPayload });

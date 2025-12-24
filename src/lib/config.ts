@@ -13,7 +13,7 @@ const envSchema = z.object({
 				throw new Error('JWT_SECRET must be set in production');
 			}
 			console.warn('⚠️  JWT_SECRET not set, using random secret (sessions will not persist across restarts)');
-			return require('crypto').randomBytes(32).toString('hex');
+			return crypto.randomBytes(32).toString('hex');
 		}),
 	NODE_ENV: z.enum(['development', 'production', 'test']).default('development'),
 	SOCKET_PORT: z.coerce.number().default(3001),
