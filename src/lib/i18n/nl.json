@@ -99,6 +99,8 @@
       "currentlyActive": "Momenteel Actief:",
       "closeQuestion": "Vraag Sluiten",
       "clearScreen": "Scherm Wissen",
+      "showScoreboard": "Toon Scorebord",
+      "hideScoreboard": "Verberg Scorebord",
       "noActiveQuestion": "Er is geen vraag actief. Selecteer hieronder een vraag om te starten.",
       "selectQuestion": "Selecteer Vraag om te Starten",
       "answers": "Antwoorden",
@@ -129,5 +131,11 @@
     "pauseAuto": "Pauzeer Auto",
     "revealAll": "Alles Tonen",
     "reset": "Reset"
+  },
+  "display": {
+    "title": "Quiz Display",
+    "waitingForQuestion": "Wachten op de volgende vraag...",
+    "active": "ACTIEF",
+    "closed": "GESLOTEN"
   }
 }

@@ -227,18 +227,6 @@
 			<div class="question-display">
 				{quizState.activeQuestion.text}
 			</div>
-
-			{#if quizState.activeQuestion.mediaUrl}
-				<div class="question-media mt-2">
-					{#if quizState.activeQuestion.mediaType === "image"}
-						<img src={quizState.activeQuestion.mediaUrl} alt="Question media" />
-					{:else if quizState.activeQuestion.mediaType === "video"}
-						<video src={quizState.activeQuestion.mediaUrl} controls></video>
-					{:else if quizState.activeQuestion.mediaType === "audio"}
-						<audio src={quizState.activeQuestion.mediaUrl} controls></audio>
-					{/if}
-				</div>
-			{/if}
 		</div>
 
 		<div class="card">

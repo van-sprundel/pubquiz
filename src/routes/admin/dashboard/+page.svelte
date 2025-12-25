@@ -66,6 +66,7 @@
     // Quiz state
     let activeQuestionId = $state<number | null>(null);
     let connectedTeams = $state<Set<number>>(new Set());
+    let scoreboardVisible = $state(false);
 
     // Lookup maps for O(1) access
     let questionMap = $state<Map<number, Question>>(new Map());
@@ -488,6 +489,15 @@
         await loadRounds();
     }
 
+    async function toggleScoreboard() {
+        const newVisible = !scoreboardVisible;
+        await apiCall("/api/admin/quiz", {
+            method: "POST",
+            body: JSON.stringify({ action: "toggle-scoreboard", visible: newVisible }),
+        });
+        scoreboardVisible = newVisible;
+    }
+
     // Grading
     async function gradeAnswer(
         answerId: number,
@@ -813,11 +823,19 @@
                     <button class="danger" onclick={endQuiz}
                         >{$t("admin.live.clearScreen")}</button
                     >
+                    <button class="{scoreboardVisible ? 'secondary' : 'accent'}" onclick={toggleScoreboard}>
+                        {scoreboardVisible ? $t("admin.live.hideScoreboard") : $t("admin.live.showScoreboard")}
+                    </button>
                 </div>
             {:else}
-                <p class="text-muted mb-2">
+                <p class="text-muted mb-1">
                     {$t("admin.live.noActiveQuestion")}
                 </p>
+                <div class="flex gap-sm mb-2">
+                    <button class="{scoreboardVisible ? 'secondary' : 'accent'}" onclick={toggleScoreboard}>
+                        {scoreboardVisible ? $t("admin.live.hideScoreboard") : $t("admin.live.showScoreboard")}
+                    </button>
+                </div>
             {/if}
         </div>
 
@@ -939,7 +957,7 @@
             <div class="flex justify-between items-center">
                 <h2>{$t("admin.scoreboard.title")}</h2>
                 <div class="flex gap-sm">
-                    <a href="/scoreboard" target="_blank" class="button small accent">{$t("admin.scoreboard.openExternal")}</a>
+                    <a href="/display" target="_blank" class="button small accent">{$t("admin.scoreboard.openExternal")}</a>
                     <button class="small" onclick={loadScoreboard}>{$t("common.refresh")}</button>
                 </div>
             </div>

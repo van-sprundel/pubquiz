@@ -99,6 +99,8 @@
       "currentlyActive": "Currently Active:",
       "closeQuestion": "Close Question",
       "clearScreen": "Clear Screen",
+      "showScoreboard": "Show Scoreboard",
+      "hideScoreboard": "Hide Scoreboard",
       "noActiveQuestion": "No question is currently active. Select a question below to start.",
       "selectQuestion": "Select Question to Start",
       "answers": "Answers",
@@ -129,5 +131,11 @@
     "pauseAuto": "Pause Auto",
     "revealAll": "Show All",
     "reset": "Reset"
+  },
+  "display": {
+    "title": "Quiz Display",
+    "waitingForQuestion": "Waiting for the next question...",
+    "active": "ACTIVE",
+    "closed": "CLOSED"
   }
 }
