@@ -9,6 +9,7 @@ import {
 	getRounds,
 	getTeamAnswer,
 	getTeamByCode,
+	updateTeam,
 	upsertAnswer,
 } from "./src/lib/db.js";
 import {
@@ -49,6 +50,7 @@ const dbFunctions: DbFunctions = {
 	getQuizState,
 	getTeamAnswer,
 	upsertAnswer,
+	updateTeam,
 };
 
 setupSocketHandlers(io, dbFunctions, { adminPassword: ADMIN_PASSWORD });
