@@ -874,3 +874,127 @@ a.button.accent:hover {
 	border-radius: 8px;
 	color: var(--secondary);
 }
+
+/* Compact answers grid for admin live view */
+.answers-compact-grid {
+	display: grid;
+	grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+	gap: 0.75rem;
+}
+
+.answer-card {
+	background: var(--bg-light);
+	border: 1px solid var(--border);
+	border-radius: 8px;
+	padding: 0.5rem;
+	display: flex;
+	flex-direction: column;
+	gap: 0.25rem;
+}
+
+.answer-card.no-answer {
+	opacity: 0.5;
+}
+
+.answer-card.graded {
+	border-color: var(--secondary);
+}
+
+.answer-card-header {
+	display: flex;
+	justify-content: space-between;
+	align-items: center;
+	gap: 0.5rem;
+}
+
+.answer-card-team {
+	font-weight: 600;
+	font-size: 0.85rem;
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+
+.grading-badge {
+	font-size: 0.75rem;
+	padding: 0.1rem 0.4rem;
+	border-radius: 4px;
+	font-weight: bold;
+}
+
+.grading-badge.correct {
+	background: var(--success);
+	color: white;
+}
+
+.grading-badge.wrong {
+	background: var(--error);
+	color: white;
+}
+
+.grading-badge.partial {
+	background: var(--warning);
+	color: white;
+}
+
+.answer-card-text {
+	font-size: 0.8rem;
+	color: var(--text);
+	min-height: 2.5em;
+	max-height: 4em;
+	overflow-y: auto;
+	word-break: break-word;
+}
+
+.answer-card-actions {
+	display: flex;
+	gap: 0.25rem;
+	margin-top: auto;
+	padding-top: 0.25rem;
+	border-top: 1px solid var(--border);
+}
+
+.grade-btn {
+	flex: 1;
+	padding: 0.25rem;
+	font-size: 0.9rem;
+	border: 1px solid var(--border);
+	background: var(--bg);
+	border-radius: 4px;
+	cursor: pointer;
+	transition: all 0.15s;
+}
+
+.grade-btn:hover:not(:disabled) {
+	background: var(--bg-light);
+}
+
+.grade-btn:disabled {
+	opacity: 0.3;
+	cursor: not-allowed;
+}
+
+.grade-btn.active-correct {
+	background: var(--success);
+	color: white;
+	border-color: var(--success);
+}
+
+.grade-btn.active-wrong {
+	background: var(--error);
+	color: white;
+	border-color: var(--error);
+}
+
+.grade-points {
+	width: 50px;
+	padding: 0.25rem;
+	font-size: 0.8rem;
+	border: 1px solid var(--border);
+	border-radius: 4px;
+	text-align: center;
+}
+
+.grade-points:disabled {
+	opacity: 0.3;
+}

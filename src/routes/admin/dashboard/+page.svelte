@@ -918,24 +918,30 @@
                     <p class="text-muted">{$t("admin.live.noTeamsYet")}</p>
                 {:else}
                     {@const activeQuestion = getActiveQuestion()}
-                    <div class="answer-grid mt-1">
+                    <div class="answers-compact-grid mt-1">
                         {#each currentAnswers as answer}
                             {@const hasAnswered = answer.id !== null}
-                            <div class="answer-item" class:no-answer={!hasAnswered}>
-                                <div class="team-name">{answer.team_name}</div>
-                                <div class="answer-text">
+                            <div class="answer-card" class:no-answer={!hasAnswered} class:graded={answer.grading !== null}>
+                                <div class="answer-card-header">
+                                    <span class="answer-card-team">{answer.team_name}</span>
+                                    {#if answer.grading === 'correct'}
+                                        <span class="grading-badge correct">✓</span>
+                                    {:else if answer.grading === 'wrong'}
+                                        <span class="grading-badge wrong">✗</span>
+                                    {:else if answer.grading === 'partial'}
+                                        <span class="grading-badge partial">{answer.points}</span>
+                                    {/if}
+                                </div>
+                                <div class="answer-card-text">
                                     {#if hasAnswered}
                                         {answer.text || $t("admin.live.empty")}
                                     {:else}
                                         <span class="text-muted">{$t("admin.live.waiting")}</span>
                                     {/if}
                                 </div>
-                                <div class="grading-buttons">
+                                <div class="answer-card-actions">
                                     <button
-                                        class="small {answer.grading ===
-                                        'correct'
-                                            ? 'success'
-                                            : ''}"
+                                        class="grade-btn {answer.grading === 'correct' ? 'active-correct' : ''}"
                                         onclick={() =>
                                             gradeAnswer(
                                                 answer.id!,
@@ -948,9 +954,7 @@
                                         ✓
                                     </button>
                                     <button
-                                        class="small {answer.grading === 'wrong'
-                                            ? 'danger'
-                                            : ''}"
+                                        class="grade-btn {answer.grading === 'wrong' ? 'active-wrong' : ''}"
                                         onclick={() =>
                                             gradeAnswer(answer.id!, "wrong", 0)}
                                         title={$t("admin.live.wrong")}
@@ -960,7 +964,7 @@
                                     </button>
                                     <input
                                         type="number"
-                                        class="points-input"
+                                        class="grade-points"
                                         min="0"
                                         max={activeQuestion?.max_points || 5}
                                         step="0.5"
