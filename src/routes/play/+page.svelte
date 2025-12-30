@@ -214,6 +214,11 @@
 	function saveTeamName() {
 		if (!socket || savingTeamName) return;
 
+		if (!socket.connected) {
+			teamNameError = "Not connected to server";
+			return;
+		}
+
 		const trimmedName = editedTeamName.trim();
 		if (!trimmedName) {
 			teamNameError = "Team name cannot be empty";
@@ -227,7 +232,16 @@
 		savingTeamName = true;
 		teamNameError = "";
 
+		// Timeout fallback in case server doesn't respond
+		const timeout = setTimeout(() => {
+			if (savingTeamName) {
+				savingTeamName = false;
+				teamNameError = "Request timed out. Please try again.";
+			}
+		}, 5000);
+
 		socket.emit("update-team-name", trimmedName, (response) => {
+			clearTimeout(timeout);
 			savingTeamName = false;
 			if (response.success && response.name) {
 				teamName = response.name;
