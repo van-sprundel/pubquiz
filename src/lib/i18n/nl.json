@@ -107,6 +107,8 @@
       "clearScreen": "Scherm Wissen",
       "showScoreboard": "Toon Scorebord",
       "hideScoreboard": "Verberg Scorebord",
+      "resetQuiz": "Reset Quiz",
+      "confirmReset": "Weet je zeker dat je de quiz wilt resetten? Dit wist het scherm en ontgrendelt teamnamen zodat teams hun naam weer kunnen aanpassen.",
       "noActiveQuestion": "Er is geen vraag actief. Selecteer hieronder een vraag om te starten.",
       "selectQuestion": "Selecteer Vraag om te Starten",
       "answers": "Antwoorden",

@@ -507,6 +507,16 @@
         await loadRounds();
     }
 
+    async function resetQuiz() {
+        if (!confirm($t("admin.live.confirmReset"))) return;
+        await apiCall("/api/admin/quiz", {
+            method: "POST",
+            body: JSON.stringify({ action: "reset-quiz" }),
+        });
+        activeQuestionId = null;
+        await loadRounds();
+    }
+
     async function toggleScoreboard() {
         const newVisible = !scoreboardVisible;
         await apiCall("/api/admin/quiz", {
@@ -832,7 +842,7 @@
                     </p>
                 </div>
 
-                <div class="flex gap-sm mb-2">
+                <div class="flex flex-wrap gap-sm mb-2">
                     {#if activeQuestion?.status === "active"}
                         <button
                             class="warning"
@@ -847,15 +857,21 @@
                     <button class="{scoreboardVisible ? 'secondary' : 'accent'}" onclick={toggleScoreboard}>
                         {scoreboardVisible ? $t("admin.live.hideScoreboard") : $t("admin.live.showScoreboard")}
                     </button>
+                    <button class="small secondary" onclick={resetQuiz}
+                        >{$t("admin.live.resetQuiz")}</button
+                    >
                 </div>
             {:else}
                 <p class="text-muted mb-1">
                     {$t("admin.live.noActiveQuestion")}
                 </p>
-                <div class="flex gap-sm mb-2">
+                <div class="flex flex-wrap gap-sm mb-2">
                     <button class="{scoreboardVisible ? 'secondary' : 'accent'}" onclick={toggleScoreboard}>
                         {scoreboardVisible ? $t("admin.live.hideScoreboard") : $t("admin.live.showScoreboard")}
                     </button>
+                    <button class="small secondary" onclick={resetQuiz}
+                        >{$t("admin.live.resetQuiz")}</button
+                    >
                 </div>
             {/if}
         </div>

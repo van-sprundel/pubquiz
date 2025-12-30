@@ -107,6 +107,8 @@
       "clearScreen": "Clear Screen",
       "showScoreboard": "Show Scoreboard",
       "hideScoreboard": "Hide Scoreboard",
+      "resetQuiz": "Reset Quiz",
+      "confirmReset": "Are you sure you want to reset the quiz? This will clear the screen and unlock team names so teams can edit their names again.",
       "noActiveQuestion": "No question is currently active. Select a question below to start.",
       "selectQuestion": "Select Question to Start",
       "answers": "Answers",
