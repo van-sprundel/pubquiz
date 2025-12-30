@@ -514,7 +514,8 @@
             body: JSON.stringify({ action: "reset-quiz" }),
         });
         activeQuestionId = null;
-        await loadRounds();
+        scoreboardVisible = false;
+        await Promise.all([loadRounds(), loadScoreboard()]);
     }
 
     async function toggleScoreboard() {

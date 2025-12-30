@@ -15,10 +15,18 @@
     "points_plural": "punten"
   },
   "home": {
-    "title": "Doe mee met de Quiz",
+    "title": "Pub Quiz",
+    "joinTab": "Team Joinen",
+    "createTab": "Team Maken",
     "subtitle": "Voer je 4-cijferige teamcode in om mee te doen",
+    "createSubtitle": "Maak een nieuw team aan en deel de code met je teamgenoten",
     "joinButton": "Deelnemen",
     "joining": "Bezig met deelnemen...",
+    "createButton": "Team Aanmaken",
+    "creating": "Bezig met aanmaken...",
+    "teamNamePlaceholder": "Teamnaam",
+    "teamNameRequired": "Vul een teamnaam in",
+    "createFailed": "Kon team niet aanmaken. Probeer opnieuw.",
     "invalidCode": "Ongeldige code. Probeer opnieuw.",
     "adminLink": "Admin login"
   },
@@ -32,7 +40,8 @@
     "waiting": {
       "title": "Wachten op vraag...",
       "subtitle": "De quizmaster begint zo met de volgende vraag",
-      "editTeamName": "Je kunt je teamnaam nog aanpassen tot de quiz begint"
+      "editTeamName": "Je kunt je teamnaam nog aanpassen tot de quiz begint",
+      "shareCode": "Deel deze code met je teamgenoten:"
     },
     "question": {
       "active": "Actief",

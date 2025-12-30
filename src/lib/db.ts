@@ -347,6 +347,8 @@ export function setQuizStarted(started: boolean): void {
 
 export function resetQuizState(): void {
 	db.query("UPDATE quiz_state SET active_question_id = NULL, scoreboard_visible = 0, quiz_started = 0 WHERE id = 1").run();
+	// Reset all question statuses back to pending
+	db.query("UPDATE questions SET status = 'pending'").run();
 }
 
 // Scoreboard

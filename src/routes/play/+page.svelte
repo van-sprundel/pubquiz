@@ -293,6 +293,10 @@
 				<p class="text-muted mt-2" style="font-size: 0.9rem;">
 					{$t("play.waiting.editTeamName")}
 				</p>
+				<div class="team-code-display mt-2">
+					<p class="text-muted" style="font-size: 0.8rem; margin-bottom: 0.25rem;">{$t("play.waiting.shareCode")}</p>
+					<span class="team-code">{teamCode}</span>
+				</div>
 			{/if}
 		</div>
 	{:else}

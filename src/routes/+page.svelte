@@ -4,7 +4,9 @@
     import { t } from "$lib/i18n";
     import LanguageSwitcher from "$lib/components/LanguageSwitcher.svelte";
 
+    let mode = $state<"join" | "create">("join");
     let code = $state("");
+    let teamName = $state("");
     let error = $state("");
     let loading = $state(false);
 
@@ -16,7 +18,7 @@
         }
     });
 
-    async function handleSubmit(e: Event) {
+    async function handleJoin(e: Event) {
         e.preventDefault();
         error = "";
         loading = true;
@@ -46,11 +48,46 @@
         }
     }
 
-    function handleInput(e: Event) {
+    async function handleCreate(e: Event) {
+        e.preventDefault();
+        error = "";
+        loading = true;
+
+        const trimmedName = teamName.trim();
+        if (!trimmedName) {
+            error = $t("home.teamNameRequired");
+            loading = false;
+            return;
+        }
+
+        const response = await fetch("/api/create-team", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ name: trimmedName }),
+        });
+
+        const data = await response.json();
+
+        if (data.success) {
+            localStorage.setItem("teamCode", data.team.code);
+            localStorage.setItem("teamName", data.team.name);
+            goto("/play");
+        } else {
+            error = data.error || $t("home.createFailed");
+            loading = false;
+        }
+    }
+
+    function handleCodeInput(e: Event) {
         const input = e.target as HTMLInputElement;
         // Only allow digits
         input.value = input.value.replace(/\D/g, "").slice(0, 4);
         code = input.value;
+    }
+
+    function switchMode(newMode: "join" | "create") {
+        mode = newMode;
+        error = "";
     }
 </script>
 
@@ -62,34 +99,83 @@
             </h1>
             <LanguageSwitcher />
         </div>
-        <p class="text-center text-muted mb-2">{$t("home.subtitle")}</p>
 
-        <form onsubmit={handleSubmit}>
-            <div class="input-group">
-                <input
-                    type="text"
-                    class="code-input"
-                    placeholder="0000"
-                    maxlength="4"
-                    value={code}
-                    oninput={handleInput}
-                    style="margin: 0 auto; display: block;"
-                    disabled={loading}
-                />
-            </div>
-
-            {#if error}
-                <p class="text-error text-center mb-2">{error}</p>
-            {/if}
-
+        <!-- Mode switcher tabs -->
+        <div class="home-tabs mb-2">
             <button
-                type="submit"
-                style="width: 100%;"
-                disabled={loading || code.length !== 4}
+                class="home-tab"
+                class:active={mode === "join"}
+                onclick={() => switchMode("join")}
+                disabled={loading}
             >
-                {loading ? $t("home.joining") : $t("home.joinButton")}
+                {$t("home.joinTab")}
             </button>
-        </form>
+            <button
+                class="home-tab"
+                class:active={mode === "create"}
+                onclick={() => switchMode("create")}
+                disabled={loading}
+            >
+                {$t("home.createTab")}
+            </button>
+        </div>
+
+        {#if mode === "join"}
+            <p class="text-center text-muted mb-2">{$t("home.subtitle")}</p>
+
+            <form onsubmit={handleJoin}>
+                <div class="input-group">
+                    <input
+                        type="text"
+                        class="code-input"
+                        placeholder="0000"
+                        maxlength="4"
+                        value={code}
+                        oninput={handleCodeInput}
+                        style="margin: 0 auto; display: block;"
+                        disabled={loading}
+                    />
+                </div>
+
+                {#if error}
+                    <p class="text-error text-center mb-2">{error}</p>
+                {/if}
+
+                <button
+                    type="submit"
+                    style="width: 100%;"
+                    disabled={loading || code.length !== 4}
+                >
+                    {loading ? $t("home.joining") : $t("home.joinButton")}
+                </button>
+            </form>
+        {:else}
+            <p class="text-center text-muted mb-2">{$t("home.createSubtitle")}</p>
+
+            <form onsubmit={handleCreate}>
+                <div class="input-group">
+                    <input
+                        type="text"
+                        placeholder={$t("home.teamNamePlaceholder")}
+                        bind:value={teamName}
+                        maxlength="50"
+                        disabled={loading}
+                    />
+                </div>
+
+                {#if error}
+                    <p class="text-error text-center mb-2">{error}</p>
+                {/if}
+
+                <button
+                    type="submit"
+                    style="width: 100%;"
+                    disabled={loading || !teamName.trim()}
+                >
+                    {loading ? $t("home.creating") : $t("home.createButton")}
+                </button>
+            </form>
+        {/if}
 
         <p class="text-center text-muted mt-2" style="font-size: 0.875rem;">
             <a href="/admin" style="color: var(--text-muted);"

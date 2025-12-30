@@ -821,3 +821,56 @@ a.button.accent:hover {
 	font-size: 0.875rem;
 	margin: 0;
 }
+
+/* Home page tabs */
+.home-tabs {
+	display: flex;
+	gap: 0;
+	border-radius: 8px;
+	overflow: hidden;
+	border: 2px solid var(--border);
+}
+
+.home-tab {
+	flex: 1;
+	padding: 0.75rem 1rem;
+	background: var(--bg-light);
+	color: var(--text-muted);
+	border: none;
+	border-radius: 0;
+	font-size: 0.9rem;
+	font-weight: 500;
+	cursor: pointer;
+	transition: all 0.2s;
+}
+
+.home-tab:hover:not(:disabled) {
+	background: var(--bg);
+	transform: none;
+}
+
+.home-tab.active {
+	background: var(--secondary);
+	color: white;
+}
+
+.home-tab:first-child {
+	border-right: 1px solid var(--border);
+}
+
+/* Team code display on play page */
+.team-code-display {
+	text-align: center;
+}
+
+.team-code {
+	display: inline-block;
+	font-family: monospace;
+	font-size: 2rem;
+	font-weight: bold;
+	letter-spacing: 0.5rem;
+	padding: 0.5rem 1rem;
+	background: var(--bg-light);
+	border-radius: 8px;
+	color: var(--secondary);
+}

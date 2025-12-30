@@ -15,10 +15,18 @@
     "points_plural": "points"
   },
   "home": {
-    "title": "Join Quiz",
+    "title": "Pub Quiz",
+    "joinTab": "Join Team",
+    "createTab": "Create Team",
     "subtitle": "Enter your 4-digit team code to join",
+    "createSubtitle": "Create a new team and share the code with your teammates",
     "joinButton": "Join Quiz",
     "joining": "Joining...",
+    "createButton": "Create Team",
+    "creating": "Creating...",
+    "teamNamePlaceholder": "Team name",
+    "teamNameRequired": "Please enter a team name",
+    "createFailed": "Could not create team. Please try again.",
     "invalidCode": "Invalid code. Please try again.",
     "adminLink": "Admin login"
   },
@@ -32,7 +40,8 @@
     "waiting": {
       "title": "Waiting for question...",
       "subtitle": "The quiz master will start the next question soon",
-      "editTeamName": "You can still edit your team name until the quiz starts"
+      "editTeamName": "You can still edit your team name until the quiz starts",
+      "shareCode": "Share this code with your teammates:"
     },
     "question": {
       "active": "Active",
