@@ -12,12 +12,19 @@ export interface ServerToClientEvents {
 	"scoreboard-data": (data: ScoreboardEntry[]) => void;
 	"team-joined": (team: { id: number; name: string }) => void;
 	"team-left": (teamId: number) => void;
+	"team-name-updated": (team: { id: number; name: string }) => void;
 	"answers-updated": (questionId: number) => void;
 	error: (message: string) => void;
 }
 
 export interface SubmitAnswerResponse {
 	success: boolean;
+	error?: string;
+}
+
+export interface UpdateTeamNameResponse {
+	success: boolean;
+	name?: string;
 	error?: string;
 }
 
@@ -30,6 +37,10 @@ export interface ClientToServerEvents {
 		data: { questionId: number; text: string },
 		callback?: (response: SubmitAnswerResponse) => void,
 	) => void;
+	"update-team-name": (
+		name: string,
+		callback: (response: UpdateTeamNameResponse) => void,
+	) => void;
 	"admin-auth": (
 		password: string,
 		callback: (success: boolean) => void,
@@ -41,6 +52,7 @@ export interface QuizStatePayload {
 	activeQuestion: QuestionPayload | null;
 	myAnswer: string | null;
 	questionLocked: boolean;
+	quizStarted: boolean;
 }
 
 export interface QuestionPayload {

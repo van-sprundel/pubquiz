@@ -45,6 +45,7 @@ const dbFunctions: DbFunctions = {
 	getQuizState: db.getQuizState,
 	getTeamAnswer: db.getTeamAnswer,
 	upsertAnswer: db.upsertAnswer,
+	updateTeam: db.updateTeam,
 };
 
 setupSocketHandlers(io, dbFunctions, { adminPassword: ADMIN_PASSWORD });

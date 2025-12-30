@@ -183,6 +183,24 @@
             }
         });
 
+        socket.on("team-name-updated", (team) => {
+            // Update team name in the teams list
+            const teamIndex = teams.findIndex(t => t.id === team.id);
+            if (teamIndex !== -1) {
+                teams[teamIndex] = { ...teams[teamIndex], name: team.name };
+            }
+            // Also update in scoreboard
+            const scoreboardIndex = scoreboard.findIndex(s => s.team_id === team.id);
+            if (scoreboardIndex !== -1) {
+                scoreboard[scoreboardIndex] = { ...scoreboard[scoreboardIndex], team_name: team.name };
+            }
+            // And in current answers
+            const answerIndex = currentAnswers.findIndex(a => a.team_id === team.id);
+            if (answerIndex !== -1) {
+                currentAnswers[answerIndex] = { ...currentAnswers[answerIndex], team_name: team.name };
+            }
+        });
+
         // Load initial data
         await Promise.all([
             loadTeams(),
@@ -550,7 +568,10 @@
 <div class="container">
     <div class="flex justify-between items-center mb-2">
         <h1>{$t("admin.dashboard.title")}</h1>
-        <button class="small secondary" onclick={logout}>{$t("admin.dashboard.logout")}</button>
+        <div class="flex gap-sm">
+            <a href="/display" target="_blank" class="button small accent">{$t("admin.scoreboard.openExternal")}</a>
+            <button class="small secondary" onclick={logout}>{$t("admin.dashboard.logout")}</button>
+        </div>
     </div>
 
     <div class="tabs">

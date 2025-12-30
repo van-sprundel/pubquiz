@@ -48,13 +48,12 @@ db.exec(`
 	CREATE TABLE IF NOT EXISTS quiz_state (
 		id INTEGER PRIMARY KEY CHECK (id = 1),
 		active_question_id INTEGER,
-		scoreboard_visible INTEGER NOT NULL DEFAULT 0
+		scoreboard_visible INTEGER NOT NULL DEFAULT 0,
+		quiz_started INTEGER NOT NULL DEFAULT 0
 	);
-
-	INSERT OR IGNORE INTO quiz_state (id, active_question_id, scoreboard_visible) VALUES (1, NULL, 0);
 `);
 
-// Migrations for existing databases
+// Migrations for existing databases (run BEFORE initial insert)
 try {
 	db.exec(`ALTER TABLE questions ADD COLUMN media_url TEXT`);
 } catch {
@@ -65,6 +64,14 @@ try {
 } catch {
 	// Column already exists
 }
+try {
+	db.exec(`ALTER TABLE quiz_state ADD COLUMN quiz_started INTEGER NOT NULL DEFAULT 0`);
+} catch {
+	// Column already exists
+}
+
+// Insert initial quiz state (after migrations)
+db.exec(`INSERT OR IGNORE INTO quiz_state (id, active_question_id, scoreboard_visible, quiz_started) VALUES (1, NULL, 0, 0);`);
 
 // Types
 export interface Round {
@@ -107,6 +114,7 @@ export interface Answer {
 export interface QuizState {
 	active_question_id: number | null;
 	scoreboard_visible: boolean;
+	quiz_started: boolean;
 }
 
 // Rounds
@@ -310,10 +318,12 @@ export function getQuizState(): QuizState {
 	const state = db.query("SELECT * FROM quiz_state WHERE id = 1").get() as {
 		active_question_id: number | null;
 		scoreboard_visible: number;
+		quiz_started: number;
 	};
 	return {
 		active_question_id: state.active_question_id,
 		scoreboard_visible: state.scoreboard_visible === 1,
+		quiz_started: state.quiz_started === 1,
 	};
 }
 
@@ -327,6 +337,16 @@ export function setScoreboardVisible(visible: boolean): void {
 	db.query("UPDATE quiz_state SET scoreboard_visible = ? WHERE id = 1").run(
 		visible ? 1 : 0,
 	);
+}
+
+export function setQuizStarted(started: boolean): void {
+	db.query("UPDATE quiz_state SET quiz_started = ? WHERE id = 1").run(
+		started ? 1 : 0,
+	);
+}
+
+export function resetQuizState(): void {
+	db.query("UPDATE quiz_state SET active_question_id = NULL, scoreboard_visible = 0, quiz_started = 0 WHERE id = 1").run();
 }
 
 // Scoreboard

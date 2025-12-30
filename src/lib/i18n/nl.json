@@ -24,9 +24,15 @@
   },
   "play": {
     "leave": "Verlaten",
+    "teamName": {
+      "edit": "Teamnaam aanpassen",
+      "placeholder": "Vul je teamnaam in",
+      "locked": "Teamnamen zijn nu vergrendeld"
+    },
     "waiting": {
       "title": "Wachten op vraag...",
-      "subtitle": "De quizmaster begint zo met de volgende vraag"
+      "subtitle": "De quizmaster begint zo met de volgende vraag",
+      "editTeamName": "Je kunt je teamnaam nog aanpassen tot de quiz begint"
     },
     "question": {
       "active": "Actief",

@@ -774,3 +774,50 @@ a.button.accent:hover {
 	width: 100%;
 	max-width: 400px;
 }
+
+/* Team name editing */
+.team-name-display {
+	display: flex;
+	align-items: center;
+	gap: 0.5rem;
+}
+
+.team-name-display h2 {
+	margin-bottom: 0;
+}
+
+.team-name-display .edit-btn {
+	padding: 0.25rem 0.5rem;
+	font-size: 0.875rem;
+	background: transparent;
+	border: 1px solid var(--border);
+}
+
+.team-name-display .edit-btn:hover:not(:disabled) {
+	background: var(--bg-light);
+	transform: none;
+}
+
+.team-name-edit {
+	display: flex;
+	flex-direction: column;
+	gap: 0.5rem;
+	flex: 1;
+	max-width: 300px;
+}
+
+.team-name-edit input {
+	padding: 0.5rem 0.75rem;
+	font-size: 1rem;
+}
+
+.team-name-edit-buttons {
+	display: flex;
+	gap: 0.5rem;
+}
+
+.error-text {
+	color: var(--error);
+	font-size: 0.875rem;
+	margin: 0;
+}

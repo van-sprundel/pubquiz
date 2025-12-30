@@ -10,9 +10,12 @@ import {
 	getTeamAnswer,
 	getTeamByCode,
 	gradeAnswer,
+	resetQuizState,
 	setActiveQuestion,
 	setQuestionStatus,
+	setQuizStarted,
 	setScoreboardVisible,
+	updateTeam,
 	upsertAnswer,
 } from "$lib/db";
 import { type DbFunctions, getQuestionPayload } from "$lib/socket-handlers";
@@ -28,6 +31,7 @@ const dbFunctions: DbFunctions = {
 	getQuizState,
 	getTeamAnswer,
 	upsertAnswer,
+	updateTeam,
 };
 
 // GET current state
@@ -78,6 +82,9 @@ export const POST: RequestHandler = async ({ request }) => {
 			setQuestionStatus(questionId, "active");
 			setActiveQuestion(questionId);
 
+			// Mark quiz as started (locks team names)
+			setQuizStarted(true);
+
 			const questionPayload = getQuestionPayload(dbFunctions, questionId);
 
 			// Broadcast to all participants
@@ -112,12 +119,33 @@ export const POST: RequestHandler = async ({ request }) => {
 		case "end-quiz": {
 			setActiveQuestion(null);
 
+			// Get current quiz_started state (remains true until reset)
+			const state = getQuizState();
+
 			// Broadcast empty state
 			if (io) {
 				io.emit("quiz-state", {
 					activeQuestion: null,
 					myAnswer: null,
 					questionLocked: false,
+					quizStarted: state.quiz_started,
+				});
+			}
+
+			return json({ success: true });
+		}
+
+		case "reset-quiz": {
+			// Full reset: clears active question, scoreboard, and unlocks team names
+			resetQuizState();
+
+			// Broadcast empty state with quiz unlocked
+			if (io) {
+				io.emit("quiz-state", {
+					activeQuestion: null,
+					myAnswer: null,
+					questionLocked: false,
+					quizStarted: false,
 				});
 			}
 

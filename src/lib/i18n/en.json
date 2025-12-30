@@ -24,9 +24,15 @@
   },
   "play": {
     "leave": "Leave",
+    "teamName": {
+      "edit": "Edit team name",
+      "placeholder": "Enter your team name",
+      "locked": "Team names are now locked"
+    },
     "waiting": {
       "title": "Waiting for question...",
-      "subtitle": "The quiz master will start the next question soon"
+      "subtitle": "The quiz master will start the next question soon",
+      "editTeamName": "You can still edit your team name until the quiz starts"
     },
     "question": {
       "active": "Active",

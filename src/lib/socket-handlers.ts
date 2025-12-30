@@ -22,12 +22,13 @@ export interface DbFunctions {
 	} | null;
 	getQuestions: (roundId: number) => { id: number }[];
 	getRounds: () => { id: number; name: string }[];
-	getQuizState: () => { active_question_id: number | null };
+	getQuizState: () => { active_question_id: number | null; quiz_started: boolean };
 	getTeamAnswer: (
 		questionId: number,
 		teamId: number,
 	) => { text: string } | null;
 	upsertAnswer: (questionId: number, teamId: number, text: string) => void;
+	updateTeam: (id: number, name: string) => { id: number; name: string } | null;
 }
 
 export interface SocketConfig {
@@ -102,12 +103,14 @@ function sendQuizState(
 			activeQuestion: questionPayload,
 			myAnswer: answer?.text || null,
 			questionLocked: question?.status === "closed",
+			quizStarted: state.quiz_started,
 		});
 	} else {
 		socket.emit("quiz-state", {
 			activeQuestion: null,
 			myAnswer: null,
 			questionLocked: false,
+			quizStarted: state.quiz_started,
 		});
 	}
 }
@@ -172,6 +175,43 @@ export function setupSocketHandlers(
 			if (typeof callback === "function") {
 				callback({ success: true });
 			}
+		});
+
+		socket.on("update-team-name", (name, callback) => {
+			const teamData = connectedTeams.get(socket.id);
+			if (!teamData) {
+				callback({ success: false, error: "Not authenticated" });
+				return;
+			}
+
+			// Check if quiz has started - team names are locked
+			const state = db.getQuizState();
+			if (state.quiz_started) {
+				callback({ success: false, error: "Quiz has started, team names are locked" });
+				return;
+			}
+
+			// Validate name
+			const trimmedName = name.trim();
+			if (!trimmedName || trimmedName.length > 50) {
+				callback({ success: false, error: "Invalid team name" });
+				return;
+			}
+
+			// Update team name
+			const updatedTeam = db.updateTeam(teamData.teamId, trimmedName);
+			if (!updatedTeam) {
+				callback({ success: false, error: "Failed to update team name" });
+				return;
+			}
+
+			// Update local tracking
+			connectedTeams.set(socket.id, { teamId: teamData.teamId, teamName: trimmedName });
+
+			// Notify admins
+			io.to("admins").emit("team-name-updated", { id: teamData.teamId, name: trimmedName });
+
+			callback({ success: true, name: trimmedName });
 		});
 
 		socket.on("admin-auth", (password, callback) => {

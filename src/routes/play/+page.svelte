@@ -20,6 +20,7 @@
 		activeQuestion: null,
 		myAnswer: null,
 		questionLocked: false,
+		quizStarted: false,
 	});
 
 	let answer = $state("");
@@ -27,6 +28,12 @@
 	let saving = $state(false);
 	let lastSaved = $state("");
 	let hasUnsavedChanges = $state(false);
+
+	// Team name editing
+	let editingTeamName = $state(false);
+	let editedTeamName = $state("");
+	let savingTeamName = $state(false);
+	let teamNameError = $state("");
 
 	// Track answers per question in localStorage
 	function getStorageKey(questionId: number): string {
@@ -108,7 +115,10 @@
 				activeQuestion: question,
 				myAnswer: null,
 				questionLocked: false,
+				quizStarted: true, // Quiz is now started when a question becomes active
 			};
+			// Close any team name editing when quiz starts
+			editingTeamName = false;
 			// Load any locally saved draft for this question
 			const localAnswer = loadAnswerLocally(question.id);
 			answer = localAnswer;
@@ -188,6 +198,47 @@
 		goto("/");
 	}
 
+	function startEditingTeamName() {
+		if (quizState.quizStarted) return;
+		editedTeamName = teamName;
+		editingTeamName = true;
+		teamNameError = "";
+	}
+
+	function cancelEditingTeamName() {
+		editingTeamName = false;
+		editedTeamName = "";
+		teamNameError = "";
+	}
+
+	function saveTeamName() {
+		if (!socket || savingTeamName) return;
+
+		const trimmedName = editedTeamName.trim();
+		if (!trimmedName) {
+			teamNameError = "Team name cannot be empty";
+			return;
+		}
+		if (trimmedName.length > 50) {
+			teamNameError = "Team name is too long";
+			return;
+		}
+
+		savingTeamName = true;
+		teamNameError = "";
+
+		socket.emit("update-team-name", trimmedName, (response) => {
+			savingTeamName = false;
+			if (response.success && response.name) {
+				teamName = response.name;
+				localStorage.setItem("teamName", response.name);
+				editingTeamName = false;
+			} else {
+				teamNameError = response.error || "Failed to update team name";
+			}
+		});
+	}
+
 	// Auto-save to localStorage only (not to server)
 	$effect(() => {
 		if (quizState.activeQuestion && !quizState.questionLocked) {
@@ -200,7 +251,37 @@
 
 <div class="container" style="max-width: 600px; padding-top: 2rem;">
 	<div class="flex justify-between items-center mb-2">
-		<h2>{teamName}</h2>
+		{#if editingTeamName}
+			<div class="team-name-edit">
+				<input
+					type="text"
+					bind:value={editedTeamName}
+					maxlength="50"
+					placeholder={$t("play.teamName.placeholder")}
+					onkeydown={(e) => e.key === "Enter" && saveTeamName()}
+				/>
+				<div class="team-name-edit-buttons">
+					<button class="small" onclick={saveTeamName} disabled={savingTeamName}>
+						{savingTeamName ? $t("common.loading") : $t("common.save")}
+					</button>
+					<button class="small secondary" onclick={cancelEditingTeamName} disabled={savingTeamName}>
+						{$t("common.cancel")}
+					</button>
+				</div>
+				{#if teamNameError}
+					<p class="error-text">{teamNameError}</p>
+				{/if}
+			</div>
+		{:else}
+			<div class="team-name-display">
+				<h2>{teamName}</h2>
+				{#if !quizState.quizStarted}
+					<button class="small secondary edit-btn" onclick={startEditingTeamName} title={$t("play.teamName.edit")}>
+						✏️
+					</button>
+				{/if}
+			</div>
+		{/if}
 		<button class="small secondary" onclick={leaveQuiz}>{$t("play.leave")}</button>
 	</div>
 
@@ -208,6 +289,11 @@
 		<div class="card waiting-screen">
 			<h2>{$t("play.waiting.title")}</h2>
 			<p class="text-muted pulse">{$t("play.waiting.subtitle")}</p>
+			{#if !quizState.quizStarted}
+				<p class="text-muted mt-2" style="font-size: 0.9rem;">
+					{$t("play.waiting.editTeamName")}
+				</p>
+			{/if}
 		</div>
 	{:else}
 		<div class="card">
