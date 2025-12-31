@@ -10,10 +10,12 @@ export interface ServerToClientEvents {
 	}) => void;
 	"scoreboard-visible": (visible: boolean) => void;
 	"scoreboard-data": (data: ScoreboardEntry[]) => void;
+	"scoreboard-reveal-command": (command: "start" | "next" | "all" | "reset") => void;
 	"team-joined": (team: { id: number; name: string }) => void;
 	"team-left": (teamId: number) => void;
 	"team-name-updated": (team: { id: number; name: string }) => void;
 	"answers-updated": (questionId: number) => void;
+	"chat-message": (message: ChatMessage) => void;
 	error: (message: string) => void;
 }
 
@@ -46,6 +48,18 @@ export interface ClientToServerEvents {
 		callback: (success: boolean) => void,
 	) => void;
 	"get-state": () => void;
+	"send-message": (
+		text: string,
+		callback?: (response: SendMessageResponse) => void,
+	) => void;
+	"scoreboard-reveal-start": () => void;
+	"scoreboard-reveal-next": () => void;
+	"scoreboard-reveal-all": () => void;
+	"scoreboard-reveal-reset": () => void;
+	"admin-start-question": (questionId: number) => void;
+	"admin-close-question": (questionId: number) => void;
+	"admin-end-quiz": () => void;
+	"admin-toggle-scoreboard": (visible: boolean) => void;
 }
 
 export interface QuizStatePayload {
@@ -75,4 +89,17 @@ export interface ScoreboardEntry {
 	teamId: number;
 	teamName: string;
 	totalPoints: number;
+}
+
+export interface ChatMessage {
+	id: string;
+	teamId: number;
+	teamName: string;
+	text: string;
+	timestamp: string;
+}
+
+export interface SendMessageResponse {
+	success: boolean;
+	error?: string;
 }

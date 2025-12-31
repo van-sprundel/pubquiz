@@ -51,6 +51,14 @@ db.exec(`
 		scoreboard_visible INTEGER NOT NULL DEFAULT 0,
 		quiz_started INTEGER NOT NULL DEFAULT 0
 	);
+
+	CREATE TABLE IF NOT EXISTS messages (
+		id INTEGER PRIMARY KEY AUTOINCREMENT,
+		team_id INTEGER NOT NULL,
+		text TEXT NOT NULL,
+		created_at TEXT DEFAULT CURRENT_TIMESTAMP,
+		FOREIGN KEY (team_id) REFERENCES teams(id) ON DELETE CASCADE
+	);
 `);
 
 // Migrations for existing databases (run BEFORE initial insert)
@@ -366,6 +374,33 @@ export function getScoreboard(): {
 		ORDER BY total_points DESC, t.name
 	`)
 		.all() as { team_id: number; team_name: string; total_points: number }[];
+}
+
+// Messages
+export interface Message {
+	id: number;
+	team_id: number;
+	text: string;
+	created_at: string;
+}
+
+export function createMessage(teamId: number, text: string): Message {
+	const result = db.query(
+		"INSERT INTO messages (team_id, text) VALUES (?, ?) RETURNING *"
+	).get(teamId, text);
+	return result as Message;
+}
+
+export function getRecentMessages(limit: number = 50): (Message & { team_name: string })[] {
+	return db
+		.query(`
+		SELECT m.*, t.name as team_name
+		FROM messages m
+		JOIN teams t ON m.team_id = t.id
+		ORDER BY m.created_at DESC
+		LIMIT ?
+	`)
+		.all(limit) as (Message & { team_name: string })[];
 }
 
 export default db;

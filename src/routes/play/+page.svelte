@@ -11,6 +11,8 @@
 		ServerToClientEvents,
 	} from "$lib/socket-types";
 
+	let messageText = $state("");
+
 	let socket: Socket<ServerToClientEvents, ClientToServerEvents> | null = null;
 	let connected = $state(false);
 	let teamName = $state("");
@@ -34,6 +36,7 @@
 	let editedTeamName = $state("");
 	let savingTeamName = $state(false);
 	let teamNameError = $state("");
+
 
 	// Track answers per question in localStorage
 	function getStorageKey(questionId: number): string {
@@ -261,11 +264,27 @@
 			hasUnsavedChanges = answer !== submittedAnswer;
 		}
 	});
+
+	function sendMessage() {
+		const trimmed = messageText.trim();
+		if (!trimmed || !socket) return;
+
+		socket.emit("send-message", trimmed);
+		messageText = "";
+	}
+
+	function handleMessageKeyPress(e: KeyboardEvent) {
+		if (e.key === "Enter" && !e.shiftKey) {
+			e.preventDefault();
+			sendMessage();
+		}
+	}
 </script>
 
-<div class="container" style="max-width: 600px; padding-top: 2rem;">
-	<div class="flex justify-between items-center mb-2">
-		{#if editingTeamName}
+<div class="play-container">
+	<div class="play-header">
+		<div class="play-header-left">
+			{#if editingTeamName}
 			<div class="team-name-edit">
 				<input
 					type="text"
@@ -287,16 +306,19 @@
 				{/if}
 			</div>
 		{:else}
-			<div class="team-name-display">
-				<h2>{teamName}</h2>
-				{#if !quizState.quizStarted}
-					<button class="small secondary edit-btn" onclick={startEditingTeamName} title={$t("play.teamName.edit")}>
-						✏️
-					</button>
-				{/if}
-			</div>
-		{/if}
-		<button class="small secondary" onclick={leaveQuiz}>{$t("play.leave")}</button>
+				<div class="team-name-display">
+					<h2>{teamName}</h2>
+					{#if !quizState.quizStarted}
+						<button class="small secondary edit-btn" onclick={startEditingTeamName} title={$t("play.teamName.edit")}>
+							✏️
+						</button>
+					{/if}
+				</div>
+			{/if}
+		</div>
+		<div class="play-header-right">
+			<button class="small secondary" onclick={leaveQuiz}>{$t("play.leave")}</button>
+		</div>
 	</div>
 
 	{#if !quizState.activeQuestion}
@@ -371,9 +393,16 @@
 			{/if}
 		</div>
 	{/if}
-</div>
 
-<div class="connection-status">
-	<span class="status-dot {connected ? 'connected' : 'disconnected'}"></span>
-	{connected ? $t("common.connected") : $t("common.reconnecting")}
+	<!-- Message Input at Bottom -->
+	<div class="message-input-container">
+		<input
+			type="text"
+			bind:value={messageText}
+			onkeypress={handleMessageKeyPress}
+			placeholder="💬 Send a message to the group..."
+			maxlength="500"
+		/>
+		<button onclick={sendMessage} disabled={!messageText.trim()}>Send</button>
+	</div>
 </div>

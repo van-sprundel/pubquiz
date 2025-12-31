@@ -7,6 +7,7 @@ import {
 	getQuestions,
 	getQuizState,
 	getRounds,
+	getScoreboard,
 	getTeamAnswer,
 	getTeamByCode,
 	updateTeam,
@@ -51,6 +52,7 @@ const dbFunctions: DbFunctions = {
 	getTeamAnswer,
 	upsertAnswer,
 	updateTeam,
+	getScoreboard,
 };
 
 setupSocketHandlers(io, dbFunctions, { adminPassword: ADMIN_PASSWORD });

@@ -17,6 +17,8 @@ import {
 	setScoreboardVisible,
 	updateTeam,
 	upsertAnswer,
+	createMessage,
+	getRecentMessages,
 } from "$lib/db";
 import { type DbFunctions, getQuestionPayload } from "$lib/socket-handlers";
 import { getIO } from "$lib/socket-server";
@@ -32,6 +34,7 @@ const dbFunctions: DbFunctions = {
 	getTeamAnswer,
 	upsertAnswer,
 	updateTeam,
+	getScoreboard,
 };
 
 // GET current state

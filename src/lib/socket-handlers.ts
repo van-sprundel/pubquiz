@@ -29,6 +29,7 @@ export interface DbFunctions {
 	) => { text: string } | null;
 	upsertAnswer: (questionId: number, teamId: number, text: string) => void;
 	updateTeam: (id: number, name: string) => { id: number; name: string } | null;
+	getScoreboard: () => { team_id: number; team_name: string; total_points: number }[];
 }
 
 export interface SocketConfig {
@@ -38,6 +39,15 @@ export interface SocketConfig {
 // Track connected teams (shared across all connections)
 const connectedTeams = new Map<string, { teamId: number; teamName: string }>();
 const adminSockets = new Set<string>();
+
+// In-memory message storage (persists until server restart)
+const chatMessages: Array<{
+	id: string;
+	teamId: number;
+	teamName: string;
+	text: string;
+	timestamp: string;
+}> = [];
 
 /**
  * Get question payload for sending to clients
@@ -219,6 +229,11 @@ export function setupSocketHandlers(
 				adminSockets.add(socket.id);
 				socket.join("admins");
 				callback(true);
+
+				// Send existing chat messages to admin/display
+				chatMessages.forEach(msg => {
+					socket.emit("chat-message", msg);
+				});
 			} else {
 				callback(false);
 			}
@@ -227,6 +242,112 @@ export function setupSocketHandlers(
 		socket.on("get-state", () => {
 			const teamData = connectedTeams.get(socket.id);
 			sendQuizState(socket, db, teamData?.teamId);
+
+			// Also send chat messages if authenticated as admin
+			if (adminSockets.has(socket.id)) {
+				chatMessages.forEach(msg => {
+					socket.emit("chat-message", msg);
+				});
+			}
+		});
+
+		// Scoreboard reveal controls (admin only)
+		socket.on("scoreboard-reveal-start", () => {
+			if (!adminSockets.has(socket.id)) return;
+			io.emit("scoreboard-reveal-command", "start");
+		});
+
+		socket.on("scoreboard-reveal-next", () => {
+			if (!adminSockets.has(socket.id)) return;
+			io.emit("scoreboard-reveal-command", "next");
+		});
+
+		socket.on("scoreboard-reveal-all", () => {
+			if (!adminSockets.has(socket.id)) return;
+			io.emit("scoreboard-reveal-command", "all");
+		});
+
+		socket.on("scoreboard-reveal-reset", () => {
+			if (!adminSockets.has(socket.id)) return;
+			io.emit("scoreboard-reveal-command", "reset");
+		});
+
+		socket.on("send-message", (text, callback) => {
+			const teamData = connectedTeams.get(socket.id);
+			if (!teamData) {
+				if (callback) callback({ success: false, error: "Not authenticated" });
+				return;
+			}
+
+			const trimmedText = text.trim();
+			if (!trimmedText || trimmedText.length > 500) {
+				if (callback) callback({ success: false, error: "Invalid message" });
+				return;
+			}
+
+			// Store in memory with unique ID (timestamp + random)
+			const message = {
+				id: `${Date.now()}-${Math.random().toString(36).substr(2, 9)}`,
+				teamId: teamData.teamId,
+				teamName: teamData.teamName,
+				text: trimmedText,
+				timestamp: new Date().toISOString(),
+			};
+			chatMessages.push(message);
+
+			// Keep only last 100 messages
+			if (chatMessages.length > 100) {
+				chatMessages.shift();
+			}
+
+			// Broadcast to all connected clients
+			io.emit("chat-message", message);
+
+			if (callback) callback({ success: true });
+		});
+
+		// Admin quiz control events
+		socket.on("admin-start-question", (questionId) => {
+			if (!adminSockets.has(socket.id)) return;
+
+			const questionPayload = getQuestionPayload(db, questionId);
+			if (!questionPayload) return;
+
+			io.emit("question-active", questionPayload);
+		});
+
+		socket.on("admin-close-question", (questionId) => {
+			if (!adminSockets.has(socket.id)) return;
+			io.emit("question-closed", questionId);
+		});
+
+		socket.on("admin-end-quiz", () => {
+			if (!adminSockets.has(socket.id)) return;
+
+			const state = db.getQuizState();
+			io.emit("quiz-state", {
+				activeQuestion: null,
+				myAnswer: null,
+				questionLocked: false,
+				quizStarted: state.quiz_started,
+			});
+		});
+
+		socket.on("admin-toggle-scoreboard", (visible) => {
+			if (!adminSockets.has(socket.id)) return;
+
+			io.emit("scoreboard-visible", visible);
+			if (visible) {
+				const scoreboard = db.getScoreboard();
+				io.emit(
+					"scoreboard-data",
+					scoreboard.map((s) => ({
+						teamId: s.team_id,
+						teamName: s.team_name,
+						totalPoints: s.total_points,
+					})),
+				);
+			}
 		});
 
 		socket.on("disconnect", () => {

@@ -485,6 +485,8 @@
             method: "POST",
             body: JSON.stringify({ action: "start-question", questionId }),
         });
+        // Also emit socket event for immediate broadcast
+        socket?.emit("admin-start-question", questionId);
         activeQuestionId = questionId;
         await loadAnswers(questionId);
         await loadRounds();
@@ -495,6 +497,8 @@
             method: "POST",
             body: JSON.stringify({ action: "close-question", questionId }),
         });
+        // Also emit socket event for immediate broadcast
+        socket?.emit("admin-close-question", questionId);
         await loadRounds();
     }
 
@@ -503,6 +507,8 @@
             method: "POST",
             body: JSON.stringify({ action: "end-quiz" }),
         });
+        // Also emit socket event for immediate broadcast
+        socket?.emit("admin-end-quiz");
         activeQuestionId = null;
         await loadRounds();
     }
@@ -524,6 +530,8 @@
             method: "POST",
             body: JSON.stringify({ action: "toggle-scoreboard", visible: newVisible }),
         });
+        // Also emit socket event for immediate broadcast
+        socket?.emit("admin-toggle-scoreboard", newVisible);
         scoreboardVisible = newVisible;
     }
 
@@ -1002,6 +1010,22 @@
                     <a href="/display" target="_blank" class="button small accent">{$t("admin.scoreboard.openExternal")}</a>
                     <button class="small" onclick={loadScoreboard}>{$t("common.refresh")}</button>
                 </div>
+            </div>
+
+            <!-- Reveal Controls -->
+            <div class="flex gap-sm mt-1">
+                <button class="small accent" onclick={() => socket?.emit("scoreboard-reveal-start")}>
+                    {$t("scoreboard.startReveal")}
+                </button>
+                <button class="small" onclick={() => socket?.emit("scoreboard-reveal-next")}>
+                    {$t("scoreboard.revealNext")}
+                </button>
+                <button class="small secondary" onclick={() => socket?.emit("scoreboard-reveal-all")}>
+                    {$t("scoreboard.revealAll")}
+                </button>
+                <button class="small secondary" onclick={() => socket?.emit("scoreboard-reveal-reset")}>
+                    Reset
+                </button>
             </div>
 
             {#if scoreboard.length === 0}

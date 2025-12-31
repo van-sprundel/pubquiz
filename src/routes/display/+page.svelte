@@ -9,6 +9,7 @@
 		ServerToClientEvents,
 		QuestionPayload,
 		ScoreboardEntry,
+		ChatMessage,
 	} from "$lib/socket-types";
 
 	type DisplayMode = "waiting" | "question" | "scoreboard";
@@ -24,6 +25,10 @@
 	// Scoreboard reveal state
 	let revealedCount = $state(0);
 	let isRevealing = $state(false);
+
+	// Chat
+	let chatMessages = $state<ChatMessage[]>([]);
+	let chatContainer = $state<HTMLDivElement>();
 
 	onMount(() => {
 		if (!browser) return;
@@ -82,6 +87,17 @@
 
 		socket.on("scoreboard-data", (data) => {
 			scoreboard = data.sort((a, b) => b.totalPoints - a.totalPoints);
+		});
+
+		socket.on("chat-message", (message) => {
+			chatMessages = [...chatMessages, message];
+		});
+
+		socket.on("scoreboard-reveal-command", (command) => {
+			if (command === "start") startReveal();
+			else if (command === "next") revealNext();
+			else if (command === "all") revealAll();
+			else if (command === "reset") resetReveal();
 		});
 	});
 
@@ -149,6 +165,18 @@
 		if (index === 2) return "bronze";
 		return "";
 	}
+
+	function formatTime(timestamp: string) {
+		const date = new Date(timestamp);
+		return date.toLocaleTimeString("nl-NL", { hour: "2-digit", minute: "2-digit" });
+	}
+
+	// Auto-scroll chat to bottom
+	$effect(() => {
+		if (chatContainer && chatMessages.length > 0) {
+			chatContainer.scrollTop = chatContainer.scrollHeight;
+		}
+	});
 </script>
 
 <svelte:head>
@@ -209,25 +237,6 @@
 		<div class="scoreboard-display">
 			<h1 class="scoreboard-title">{$t("scoreboard.title")}</h1>
 
-			<div class="scoreboard-controls">
-				{#if revealedCount === 0}
-					<button class="accent" onclick={startReveal}>
-						{$t("scoreboard.startReveal")}
-					</button>
-				{:else if revealedCount < scoreboard.length}
-					<button onclick={revealNext}>
-						{$t("scoreboard.revealNext")} ({scoreboard.length - revealedCount} {$t("scoreboard.remaining")})
-					</button>
-					<button class="secondary" onclick={revealAll}>
-						{$t("scoreboard.revealAll")}
-					</button>
-				{:else}
-					<button class="secondary" onclick={resetReveal}>
-						{$t("scoreboard.reset")}
-					</button>
-				{/if}
-			</div>
-
 			<div class="scoreboard-list">
 				{#each scoreboard as entry, i}
 					<div
@@ -253,6 +262,19 @@
 	<div class="connection-indicator" class:connected>
 		{connected ? "●" : "○"}
 	</div>
+
+	<!-- Chat Messages Bottom Bar -->
+	{#if chatMessages.length > 0}
+		<div class="chat-bottom-bar" bind:this={chatContainer}>
+			<div class="chat-messages-scroll">
+				{#each chatMessages as message (message.id)}
+					<div class="chat-bubble">
+						<strong>{message.teamName}:</strong> {message.text}
+					</div>
+				{/each}
+			</div>
+		</div>
+	{/if}
 </div>
 
 <style>
@@ -534,5 +556,62 @@
 
 	.connection-indicator.connected {
 		color: var(--success);
+	}
+
+	.chat-bottom-bar {
+		position: fixed;
+		bottom: 0;
+		left: 0;
+		right: 0;
+		background: rgba(0, 0, 0, 0.85);
+		backdrop-filter: blur(10px);
+		padding: 1.5rem 2rem;
+		z-index: 100;
+		max-height: 30vh;
+		overflow-y: auto;
+		scrollbar-width: thin;
+		scrollbar-color: rgba(255, 255, 255, 0.3) transparent;
+	}
+
+	.chat-bottom-bar::-webkit-scrollbar {
+		width: 6px;
+	}
+
+	.chat-bottom-bar::-webkit-scrollbar-thumb {
+		background: rgba(255, 255, 255, 0.3);
+		border-radius: 3px;
+	}
+
+	.chat-messages-scroll {
+		display: flex;
+		flex-direction: column;
+		gap: 0.75rem;
+	}
+
+	.chat-bubble {
+		background: rgba(255, 255, 255, 0.15);
+		color: white;
+		padding: 0.75rem 1rem;
+		border-radius: 12px;
+		font-size: 1.1rem;
+		line-height: 1.4;
+		animation: slideIn 0.3s ease-out;
+		word-wrap: break-word;
+	}
+
+	.chat-bubble strong {
+		color: var(--accent);
+		margin-right: 0.5rem;
+	}
+
+	@keyframes slideIn {
+		from {
+			opacity: 0;
+			transform: translateY(20px);
+		}
+		to {
+			opacity: 1;
+			transform: translateY(0);
+		}
 	}
 </style>
