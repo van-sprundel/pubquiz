@@ -59,6 +59,10 @@
       "draftSaved": "Draft saved locally",
       "typeBelow": "Type your answer below",
       "submit": "Submit Answer"
+    },
+    "message": {
+      "placeholder": "💬 Send a message to the group...",
+      "send": "Send"
     }
   },
   "admin": {

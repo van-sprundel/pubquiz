@@ -1109,7 +1109,7 @@
                     class="small secondary"
                     onclick={() => socket?.emit("scoreboard-reveal-reset")}
                 >
-                    Reset
+                    {$t("scoreboard.reset")}
                 </button>
             </div>
 

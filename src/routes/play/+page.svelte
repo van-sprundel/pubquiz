@@ -400,9 +400,9 @@
 			type="text"
 			bind:value={messageText}
 			onkeypress={handleMessageKeyPress}
-			placeholder="💬 Send a message to the group..."
+			placeholder={$t("play.message.placeholder")}
 			maxlength="500"
 		/>
-		<button onclick={sendMessage} disabled={!messageText.trim()}>Send</button>
+		<button onclick={sendMessage} disabled={!messageText.trim()}>{$t("play.message.send")}</button>
 	</div>
 </div>

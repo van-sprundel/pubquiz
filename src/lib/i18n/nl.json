@@ -59,6 +59,10 @@
       "draftSaved": "Concept lokaal opgeslagen",
       "typeBelow": "Typ je antwoord hieronder",
       "submit": "Antwoord Versturen"
+    },
+    "message": {
+      "placeholder": "💬 Stuur een bericht naar de groep...",
+      "send": "Verstuur"
     }
   },
   "admin": {
