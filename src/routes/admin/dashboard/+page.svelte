@@ -3,8 +3,8 @@
     import { onDestroy, onMount } from "svelte";
     import { browser } from "$app/environment";
     import { goto } from "$app/navigation";
-    import { createSocket } from "$lib/socket-client";
     import { t } from "$lib/i18n";
+    import { createSocket } from "$lib/socket-client";
     import type {
         ClientToServerEvents,
         ServerToClientEvents,
@@ -92,7 +92,9 @@
     let editQuestionText = $state("");
     let editQuestionPoints = $state(1);
     let editQuestionMediaUrl = $state<string | null>(null);
-    let editQuestionMediaType = $state<"image" | "video" | "audio" | null>(null);
+    let editQuestionMediaType = $state<"image" | "video" | "audio" | null>(
+        null,
+    );
     let uploadingMedia = $state(false);
 
     let adminPassword = $state("");
@@ -185,19 +187,29 @@
 
         socket.on("team-name-updated", (team) => {
             // Update team name in the teams list
-            const teamIndex = teams.findIndex(t => t.id === team.id);
+            const teamIndex = teams.findIndex((t) => t.id === team.id);
             if (teamIndex !== -1) {
                 teams[teamIndex] = { ...teams[teamIndex], name: team.name };
             }
             // Also update in scoreboard
-            const scoreboardIndex = scoreboard.findIndex(s => s.team_id === team.id);
+            const scoreboardIndex = scoreboard.findIndex(
+                (s) => s.team_id === team.id,
+            );
             if (scoreboardIndex !== -1) {
-                scoreboard[scoreboardIndex] = { ...scoreboard[scoreboardIndex], team_name: team.name };
+                scoreboard[scoreboardIndex] = {
+                    ...scoreboard[scoreboardIndex],
+                    team_name: team.name,
+                };
             }
             // And in current answers
-            const answerIndex = currentAnswers.findIndex(a => a.team_id === team.id);
+            const answerIndex = currentAnswers.findIndex(
+                (a) => a.team_id === team.id,
+            );
             if (answerIndex !== -1) {
-                currentAnswers[answerIndex] = { ...currentAnswers[answerIndex], team_name: team.name };
+                currentAnswers[answerIndex] = {
+                    ...currentAnswers[answerIndex],
+                    team_name: team.name,
+                };
             }
         });
 
@@ -415,7 +427,11 @@
     }
 
     // Drag and drop handlers
-    function handleDragStart(e: DragEvent, questionId: number, roundId: number) {
+    function handleDragStart(
+        e: DragEvent,
+        questionId: number,
+        roundId: number,
+    ) {
         draggedQuestion = { id: questionId, roundId };
         if (e.dataTransfer) {
             e.dataTransfer.effectAllowed = "move";
@@ -442,7 +458,9 @@
             return;
         }
 
-        const sourceIndex = round.questions.findIndex(q => q.id === draggedQuestion!.id);
+        const sourceIndex = round.questions.findIndex(
+            (q) => q.id === draggedQuestion!.id,
+        );
         if (sourceIndex === -1 || sourceIndex === targetIndex) {
             draggedQuestion = null;
             dragOverIndex = null;
@@ -455,7 +473,7 @@
         questions.splice(targetIndex, 0, removed);
 
         // Update round in state
-        const roundIndex = rounds.findIndex(r => r.id === round.id);
+        const roundIndex = rounds.findIndex((r) => r.id === round.id);
         if (roundIndex !== -1) {
             rounds[roundIndex] = { ...rounds[roundIndex], questions };
         }
@@ -466,7 +484,7 @@
             body: JSON.stringify({
                 action: "reorder",
                 roundId: round.id,
-                questionIds: questions.map(q => q.id),
+                questionIds: questions.map((q) => q.id),
             }),
         });
 
@@ -526,9 +544,15 @@
 
     async function toggleScoreboard() {
         const newVisible = !scoreboardVisible;
+
+        socket?.emit("scoreboard-reveal-reset");
+
         await apiCall("/api/admin/quiz", {
             method: "POST",
-            body: JSON.stringify({ action: "toggle-scoreboard", visible: newVisible }),
+            body: JSON.stringify({
+                action: "toggle-scoreboard",
+                visible: newVisible,
+            }),
         });
         // Also emit socket event for immediate broadcast
         socket?.emit("admin-toggle-scoreboard", newVisible);
@@ -588,8 +612,12 @@
     <div class="flex justify-between items-center mb-2">
         <h1>{$t("admin.dashboard.title")}</h1>
         <div class="flex gap-sm">
-            <a href="/display" target="_blank" class="button small accent">{$t("admin.scoreboard.openExternal")}</a>
-            <button class="small secondary" onclick={logout}>{$t("admin.dashboard.logout")}</button>
+            <a href="/display" target="_blank" class="button small accent"
+                >{$t("admin.scoreboard.openExternal")}</a
+            >
+            <button class="small secondary" onclick={logout}
+                >{$t("admin.dashboard.logout")}</button
+            >
         </div>
     </div>
 
@@ -693,7 +721,9 @@
                     bind:value={newRoundName}
                     onkeydown={(e) => e.key === "Enter" && addRound()}
                 />
-                <button onclick={addRound}>{$t("admin.rounds.addButton")}</button>
+                <button onclick={addRound}
+                    >{$t("admin.rounds.addButton")}</button
+                >
             </div>
         </div>
 
@@ -701,9 +731,13 @@
             <div class="card">
                 <h2>{$t("admin.rounds.addQuestionTitle")}</h2>
                 <div class="input-group">
-                    <label for="round-select">{$t("admin.rounds.selectRound")}</label>
+                    <label for="round-select"
+                        >{$t("admin.rounds.selectRound")}</label
+                    >
                     <select id="round-select" bind:value={selectedRoundId}>
-                        <option value={null}>{$t("admin.rounds.selectRoundPlaceholder")}</option>
+                        <option value={null}
+                            >{$t("admin.rounds.selectRoundPlaceholder")}</option
+                        >
                         {#each rounds as round}
                             <option value={round.id}>{round.name}</option>
                         {/each}
@@ -781,40 +815,54 @@
                         {#each round.questions as question, i}
                             <div
                                 class="question-item"
-                                class:dragging={draggedQuestion?.id === question.id}
-                                class:drag-over={dragOverIndex === i && draggedQuestion?.roundId === round.id}
+                                class:dragging={draggedQuestion?.id ===
+                                    question.id}
+                                class:drag-over={dragOverIndex === i &&
+                                    draggedQuestion?.roundId === round.id}
                                 draggable="true"
                                 role="listitem"
-                                ondragstart={(e) => handleDragStart(e, question.id, round.id)}
-                                ondragover={(e) => handleDragOver(e, i, round.id)}
+                                ondragstart={(e) =>
+                                    handleDragStart(e, question.id, round.id)}
+                                ondragover={(e) =>
+                                    handleDragOver(e, i, round.id)}
                                 ondragleave={handleDragLeave}
                                 ondrop={(e) => handleDrop(e, i, round)}
                                 ondragend={handleDragEnd}
                             >
-                                <span class="drag-handle" title={$t("admin.rounds.dragToReorder")}>⋮⋮</span>
+                                <span
+                                    class="drag-handle"
+                                    title={$t("admin.rounds.dragToReorder")}
+                                    >⋮⋮</span
+                                >
                                 <div class="question-number">
                                     Q{i + 1}
                                 </div>
                                 <div class="question-text">
                                     {question.text}
                                     <span class="text-muted"
-                                        >({question.max_points} {$t("common.points")})</span
+                                        >({question.max_points}
+                                        {$t("common.points")})</span
                                     >
                                     {#if question.media_url}
-                                        <span class="media-badge" title={$t("admin.rounds.hasMedia")}>
+                                        <span
+                                            class="media-badge"
+                                            title={$t("admin.rounds.hasMedia")}
+                                        >
                                             {#if question.media_type === "image"}📷{:else if question.media_type === "video"}🎬{:else if question.media_type === "audio"}🎵{/if}
                                         </span>
                                     {/if}
                                 </div>
                                 <div class="question-actions">
                                     <span class="badge {question.status}"
-                                        >{$t(`admin.status.${question.status}`)}</span
+                                        >{$t(
+                                            `admin.status.${question.status}`,
+                                        )}</span
                                     >
                                     <button
                                         class="small secondary"
-                                        onclick={() => openEditQuestion(question)}
-                                        title={$t("common.edit")}
-                                        >✎</button
+                                        onclick={() =>
+                                            openEditQuestion(question)}
+                                        title={$t("common.edit")}>✎</button
                                     >
                                     <button
                                         class="small danger"
@@ -839,7 +887,9 @@
                 {@const activeQuestion = getActiveQuestion()}
                 {@const activeRound = getActiveRound()}
                 <div class="mb-2">
-                    <p class="text-muted mb-1">{$t("admin.live.currentlyActive")}</p>
+                    <p class="text-muted mb-1">
+                        {$t("admin.live.currentlyActive")}
+                    </p>
                     <p style="font-size: 1.25rem;">
                         <strong>{activeRound?.name}</strong> - Q{getQuestionIndex(
                             activeQuestionId!,
@@ -847,7 +897,8 @@
                     </p>
                     <p>{activeQuestion?.text}</p>
                     <p class="text-muted">
-                        ({activeQuestion?.max_points} {$t("common.points_plural")})
+                        ({activeQuestion?.max_points}
+                        {$t("common.points_plural")})
                     </p>
                 </div>
 
@@ -863,8 +914,13 @@
                     <button class="danger" onclick={endQuiz}
                         >{$t("admin.live.clearScreen")}</button
                     >
-                    <button class="{scoreboardVisible ? 'secondary' : 'accent'}" onclick={toggleScoreboard}>
-                        {scoreboardVisible ? $t("admin.live.hideScoreboard") : $t("admin.live.showScoreboard")}
+                    <button
+                        class={scoreboardVisible ? "secondary" : "accent"}
+                        onclick={toggleScoreboard}
+                    >
+                        {scoreboardVisible
+                            ? $t("admin.live.hideScoreboard")
+                            : $t("admin.live.showScoreboard")}
                     </button>
                     <button class="small secondary" onclick={resetQuiz}
                         >{$t("admin.live.resetQuiz")}</button
@@ -875,9 +931,6 @@
                     {$t("admin.live.noActiveQuestion")}
                 </p>
                 <div class="flex flex-wrap gap-sm mb-2">
-                    <button class="{scoreboardVisible ? 'secondary' : 'accent'}" onclick={toggleScoreboard}>
-                        {scoreboardVisible ? $t("admin.live.hideScoreboard") : $t("admin.live.showScoreboard")}
-                    </button>
                     <button class="small secondary" onclick={resetQuiz}
                         >{$t("admin.live.resetQuiz")}</button
                     >
@@ -929,27 +982,44 @@
                     <div class="answers-compact-grid mt-1">
                         {#each currentAnswers as answer}
                             {@const hasAnswered = answer.id !== null}
-                            <div class="answer-card" class:no-answer={!hasAnswered} class:graded={answer.grading !== null}>
+                            <div
+                                class="answer-card"
+                                class:no-answer={!hasAnswered}
+                                class:graded={answer.grading !== null}
+                            >
                                 <div class="answer-card-header">
-                                    <span class="answer-card-team">{answer.team_name}</span>
-                                    {#if answer.grading === 'correct'}
-                                        <span class="grading-badge correct">✓</span>
-                                    {:else if answer.grading === 'wrong'}
-                                        <span class="grading-badge wrong">✗</span>
-                                    {:else if answer.grading === 'partial'}
-                                        <span class="grading-badge partial">{answer.points}</span>
+                                    <span class="answer-card-team"
+                                        >{answer.team_name}</span
+                                    >
+                                    {#if answer.grading === "correct"}
+                                        <span class="grading-badge correct"
+                                            >✓</span
+                                        >
+                                    {:else if answer.grading === "wrong"}
+                                        <span class="grading-badge wrong"
+                                            >✗</span
+                                        >
+                                    {:else if answer.grading === "partial"}
+                                        <span class="grading-badge partial"
+                                            >{answer.points}</span
+                                        >
                                     {/if}
                                 </div>
                                 <div class="answer-card-text">
                                     {#if hasAnswered}
                                         {answer.text || $t("admin.live.empty")}
                                     {:else}
-                                        <span class="text-muted">{$t("admin.live.waiting")}</span>
+                                        <span class="text-muted"
+                                            >{$t("admin.live.waiting")}</span
+                                        >
                                     {/if}
                                 </div>
                                 <div class="answer-card-actions">
                                     <button
-                                        class="grade-btn {answer.grading === 'correct' ? 'active-correct' : ''}"
+                                        class="grade-btn {answer.grading ===
+                                        'correct'
+                                            ? 'active-correct'
+                                            : ''}"
                                         onclick={() =>
                                             gradeAnswer(
                                                 answer.id!,
@@ -962,7 +1032,10 @@
                                         ✓
                                     </button>
                                     <button
-                                        class="grade-btn {answer.grading === 'wrong' ? 'active-wrong' : ''}"
+                                        class="grade-btn {answer.grading ===
+                                        'wrong'
+                                            ? 'active-wrong'
+                                            : ''}"
                                         onclick={() =>
                                             gradeAnswer(answer.id!, "wrong", 0)}
                                         title={$t("admin.live.wrong")}
@@ -1006,24 +1079,36 @@
         <div class="card">
             <div class="flex justify-between items-center">
                 <h2>{$t("admin.scoreboard.title")}</h2>
-                <div class="flex gap-sm">
-                    <a href="/display" target="_blank" class="button small accent">{$t("admin.scoreboard.openExternal")}</a>
-                    <button class="small" onclick={loadScoreboard}>{$t("common.refresh")}</button>
-                </div>
             </div>
 
             <!-- Reveal Controls -->
             <div class="flex gap-sm mt-1">
-                <button class="small accent" onclick={() => socket?.emit("scoreboard-reveal-start")}>
-                    {$t("scoreboard.startReveal")}
+                <button
+                    class={`small ${scoreboardVisible ? "secondary" : "accent"}`}
+                    onclick={toggleScoreboard}
+                >
+                    {scoreboardVisible
+                        ? $t("admin.live.hideScoreboard")
+                        : $t("admin.live.showScoreboard")}
                 </button>
-                <button class="small" onclick={() => socket?.emit("scoreboard-reveal-next")}>
+            </div>
+            <div class="flex gap-sm mt-1">
+                <button
+                    class="small"
+                    onclick={() => socket?.emit("scoreboard-reveal-next")}
+                >
                     {$t("scoreboard.revealNext")}
                 </button>
-                <button class="small secondary" onclick={() => socket?.emit("scoreboard-reveal-all")}>
+                <button
+                    class="small secondary"
+                    onclick={() => socket?.emit("scoreboard-reveal-all")}
+                >
                     {$t("scoreboard.revealAll")}
                 </button>
-                <button class="small secondary" onclick={() => socket?.emit("scoreboard-reveal-reset")}>
+                <button
+                    class="small secondary"
+                    onclick={() => socket?.emit("scoreboard-reveal-reset")}
+                >
                     Reset
                 </button>
             </div>
@@ -1036,7 +1121,10 @@
                         <div class="scoreboard-row">
                             <span class="rank">#{i + 1}</span>
                             <span class="team">{entry.team_name}</span>
-                            <span class="points">{entry.total_points} {$t("common.points")}</span>
+                            <span class="points"
+                                >{entry.total_points}
+                                {$t("common.points")}</span
+                            >
                         </div>
                     {/each}
                 </div>
@@ -1055,15 +1143,24 @@
         aria-modal="true"
         tabindex="-1"
     >
-        <div class="modal" onclick={(e) => e.stopPropagation()} onkeydown={(e) => e.stopPropagation()} role="document">
+        <div
+            class="modal"
+            onclick={(e) => e.stopPropagation()}
+            onkeydown={(e) => e.stopPropagation()}
+            role="document"
+        >
             <div class="modal-header">
                 <h2>{$t("admin.rounds.editQuestion")}</h2>
-                <button class="small secondary" onclick={closeEditQuestion}>×</button>
+                <button class="small secondary" onclick={closeEditQuestion}
+                    >×</button
+                >
             </div>
 
             <div class="modal-body">
                 <div class="input-group">
-                    <label for="edit-question-text">{$t("admin.rounds.questionPlaceholder")}</label>
+                    <label for="edit-question-text"
+                        >{$t("admin.rounds.questionPlaceholder")}</label
+                    >
                     <textarea
                         id="edit-question-text"
                         bind:value={editQuestionText}
@@ -1072,7 +1169,9 @@
                 </div>
 
                 <div class="input-group">
-                    <label for="edit-question-points">{$t("common.points")}</label>
+                    <label for="edit-question-points"
+                        >{$t("common.points")}</label
+                    >
                     <input
                         id="edit-question-points"
                         type="number"
@@ -1089,13 +1188,21 @@
                     {#if editQuestionMediaUrl}
                         <div class="media-preview">
                             {#if editQuestionMediaType === "image"}
-                                <img src={editQuestionMediaUrl} alt="Question media" />
+                                <img
+                                    src={editQuestionMediaUrl}
+                                    alt="Question media"
+                                />
                             {:else if editQuestionMediaType === "video"}
-                                <video src={editQuestionMediaUrl} controls></video>
+                                <video src={editQuestionMediaUrl} controls
+                                ></video>
                             {:else if editQuestionMediaType === "audio"}
-                                <audio src={editQuestionMediaUrl} controls></audio>
+                                <audio src={editQuestionMediaUrl} controls
+                                ></audio>
                             {/if}
-                            <button class="small danger mt-1" onclick={removeMedia}>
+                            <button
+                                class="small danger mt-1"
+                                onclick={removeMedia}
+                            >
                                 {$t("admin.rounds.removeMedia")}
                             </button>
                         </div>
@@ -1109,7 +1216,9 @@
                                 id="media-upload"
                             />
                             <label for="media-upload" class="upload-label">
-                                {uploadingMedia ? $t("admin.rounds.uploading") : $t("admin.rounds.uploadMedia")}
+                                {uploadingMedia
+                                    ? $t("admin.rounds.uploading")
+                                    : $t("admin.rounds.uploadMedia")}
                             </label>
                         </div>
                     {/if}
@@ -1117,8 +1226,12 @@
             </div>
 
             <div class="modal-footer">
-                <button class="secondary" onclick={closeEditQuestion}>{$t("common.cancel")}</button>
-                <button onclick={saveEditQuestion}>{$t("admin.rounds.saveChanges")}</button>
+                <button class="secondary" onclick={closeEditQuestion}
+                    >{$t("common.cancel")}</button
+                >
+                <button onclick={saveEditQuestion}
+                    >{$t("admin.rounds.saveChanges")}</button
+                >
             </div>
         </div>
     </div>
