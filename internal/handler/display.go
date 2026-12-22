@@ -1,0 +1,79 @@
+package handler
+
+import (
+	"net/http"
+
+	"pubquiz/internal/db"
+	"pubquiz/internal/hub"
+	"pubquiz/internal/i18n"
+	"pubquiz/web/templates"
+)
+
+func (h *Handler) displayPage(w http.ResponseWriter, r *http.Request) {
+	state, activeQ, activeRound, scoreboard, err := h.loadDisplayState()
+	if err != nil {
+		http.Error(w, "failed to load display state", http.StatusInternalServerError)
+		return
+	}
+	render(w, r, http.StatusOK, templates.DisplayPage(state, activeQ, activeRound, scoreboard))
+}
+
+func (h *Handler) displayEvents(w http.ResponseWriter, r *http.Request) {
+	client, _ := h.hub.Subscribe(hub.TopicDisplay, 0, i18n.Locale(r.Context()))
+	defer h.hub.Unsubscribe(client)
+	hub.ServeSSE(w, r, client)
+}
+
+func (h *Handler) loadDisplayState() (db.QuizState, *db.ActiveQuestionView, *db.RoundView, []db.ScoreboardEntry, error) {
+	state, err := h.store.GetQuizState()
+	if err != nil {
+		return db.QuizState{}, nil, nil, nil, err
+	}
+	var activeQ *db.ActiveQuestionView
+	if state.ActiveQuestionID != nil {
+		activeQ, err = h.store.GetQuestionView(*state.ActiveQuestionID)
+		if err != nil {
+			return db.QuizState{}, nil, nil, nil, err
+		}
+	}
+	var activeRound *db.RoundView
+	if state.ActiveRoundID != nil {
+		activeRound, err = h.store.GetRoundView(*state.ActiveRoundID)
+		if err != nil {
+			return db.QuizState{}, nil, nil, nil, err
+		}
+	}
+	var scoreboard []db.ScoreboardEntry
+	if state.ScoreboardVisible {
+		scoreboard, err = h.store.GetScoreboard()
+		if err != nil {
+			return db.QuizState{}, nil, nil, nil, err
+		}
+	}
+	return state, activeQ, activeRound, scoreboard, nil
+}
+
+func (h *Handler) broadcastDisplayStage() {
+	state, activeQ, activeRound, scoreboard, err := h.loadDisplayState()
+	if err != nil {
+		return
+	}
+	h.hub.BroadcastByLocale(hub.TopicDisplay, "display-stage", func(loc string) string {
+		return renderString(loc, templates.DisplayMain(state, activeQ, activeRound, scoreboard))
+	})
+}
+
+func (h *Handler) broadcastDisplayQuestionClosed() {
+	h.hub.BroadcastByLocale(hub.TopicDisplay, "question-status", func(loc string) string {
+		return renderString(loc, templates.DisplayQuestionStatus(true, true))
+	})
+}
+
+func (h *Handler) broadcastDisplayScoreboardRows(entries []db.ScoreboardEntry, indices []int, revealed bool) {
+	if len(indices) == 0 {
+		return
+	}
+	h.hub.BroadcastByLocale(hub.TopicDisplay, "scoreboard-reveal", func(loc string) string {
+		return renderString(loc, templates.DisplayScoreboardRevealRows(entries, indices, revealed))
+	})
+}

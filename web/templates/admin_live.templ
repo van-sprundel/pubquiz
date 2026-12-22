@@ -1,0 +1,399 @@
+package templates
+
+import (
+	"fmt"
+	"pubquiz/internal/db"
+)
+
+type AdminLiveViewData struct {
+	State          db.QuizState
+	Rounds         []db.Round
+	ActiveQ        *db.ActiveQuestionView
+	ActiveRound    *db.RoundView
+	NextQ          *db.ActiveQuestionView
+	ViewedQ        *db.ActiveQuestionView
+	Answers        []db.TeamAnswerRow
+	SubmittedCount int
+	TotalTeams     int
+	Messages       []db.ChatMessage
+}
+
+templ AdminLivePage(data AdminLiveViewData) {
+	@AdminLayout("live", data.TotalTeams) {
+		<div id="live-content">
+			@AdminLiveContent(data)
+		</div>
+	}
+}
+
+templ AdminLiveContent(data AdminLiveViewData) {
+	<div class="card">
+		<div class="flex justify-between items-center flex-wrap gap-sm mb-1">
+			<h2 style="margin-bottom: 0;">{ t(ctx, "admin.live.quizControl") }</h2>
+			if data.ActiveQ != nil {
+				@AdminAnswerCounter(data.ActiveQ.ID, data.SubmittedCount, data.TotalTeams)
+			}
+		</div>
+		if data.ActiveQ != nil {
+			<div class="mb-2">
+				<p class="text-muted mb-1" style="font-size: 0.85rem;">{ t(ctx, "admin.live.currentlyActive") }</p>
+				<p style="font-size: 1.2rem;">
+					<strong>{ data.ActiveQ.RoundName }</strong> - <span class="tabular">Q{ fmt.Sprint(data.ActiveQ.QuestionNumber) }</span>
+					<span class={ "badge", data.ActiveQ.Status } style="margin-left: 0.5rem;">
+						{ t(ctx, "admin.status."+data.ActiveQ.Status) }
+					</span>
+				</p>
+				<p>{ data.ActiveQ.Text }</p>
+				<p class="text-muted tabular">({ fmtPoints(data.ActiveQ.MaxPoints) } { pointsWord(ctx, data.ActiveQ.MaxPoints) })</p>
+			</div>
+		} else if data.ActiveRound != nil {
+			<div class="mb-2">
+				<p class="text-muted mb-1" style="font-size: 0.85rem;">{ t(ctx, "admin.live.showingRoundSlide") }</p>
+				<p style="font-size: 1.2rem;">
+					<strong>{ t(ctx, "display.roundPrefix") } { fmt.Sprint(data.ActiveRound.RoundNumber) }: { data.ActiveRound.Name }</strong>
+				</p>
+			</div>
+		} else {
+			<p class="text-muted mb-2">{ t(ctx, "admin.live.noActiveQuestion") }</p>
+		}
+		<div class="flex flex-wrap gap-sm">
+			if data.ActiveQ != nil && data.ActiveQ.Status == "active" {
+				<button
+					type="button"
+					class="warning"
+					hx-post={ fmt.Sprintf("/admin/live/close/%d", data.ActiveQ.ID) }
+					hx-target="#live-content"
+					hx-swap="innerHTML"
+				>
+					{ t(ctx, "admin.live.closeQuestion") }
+				</button>
+			}
+			if data.NextQ != nil {
+				<button
+					type="button"
+					class="success"
+					hx-post={ fmt.Sprintf("/admin/live/start/%d", data.NextQ.ID) }
+					hx-target="#live-content"
+					hx-swap="innerHTML"
+				>
+					<span>{ t(ctx, "admin.live.nextQuestion") }: { data.NextQ.RoundName } Q{ fmt.Sprint(data.NextQ.QuestionNumber) }</span>
+					@IconArrowRight("16")
+				</button>
+			}
+			if data.ActiveQ != nil || data.ActiveRound != nil {
+				<button
+					type="button"
+					class="danger"
+					hx-post="/admin/live/clear"
+					hx-target="#live-content"
+					hx-swap="innerHTML"
+				>
+					{ t(ctx, "admin.live.clearScreen") }
+				</button>
+			}
+			<button
+				type="button"
+				class={ templ.KV("secondary", data.State.ScoreboardVisible), templ.KV("accent", !data.State.ScoreboardVisible) }
+				hx-post="/admin/live/scoreboard/toggle"
+				hx-target="#live-content"
+				hx-swap="innerHTML"
+			>
+				if data.State.ScoreboardVisible {
+					{ t(ctx, "admin.live.hideScoreboard") }
+				} else {
+					{ t(ctx, "admin.live.showScoreboard") }
+				}
+			</button>
+			<button
+				type="button"
+				class="small secondary"
+				hx-post="/admin/live/reset"
+				hx-target="#live-content"
+				hx-swap="innerHTML"
+				hx-confirm={ t(ctx, "admin.live.confirmReset") }
+			>
+				{ t(ctx, "admin.live.resetQuiz") }
+			</button>
+			<button
+				type="button"
+				class="small danger"
+				hx-post="/admin/live/wipe"
+				hx-target="#live-content"
+				hx-swap="innerHTML"
+				hx-confirm={ t(ctx, "admin.live.confirmWipe") }
+			>
+				{ t(ctx, "admin.live.wipeData") }
+			</button>
+		</div>
+	</div>
+	<div class="card">
+		<h2>{ t(ctx, "admin.live.selectQuestion") }</h2>
+		for _, round := range data.Rounds {
+			<div class="flex justify-between items-center flex-wrap gap-sm mt-2">
+				<h3 style="margin-bottom: 0;">{ round.Name }</h3>
+				<button
+					type="button"
+					class={ "small", templ.KV("accent", data.ActiveRound != nil && data.ActiveRound.ID == round.ID), templ.KV("secondary", data.ActiveRound == nil || data.ActiveRound.ID != round.ID) }
+					hx-post={ fmt.Sprintf("/admin/live/round/%d", round.ID) }
+					hx-target="#live-content"
+					hx-swap="innerHTML"
+				>
+					@IconMonitor("14")
+					<span>{ t(ctx, "admin.live.showRoundSlide") }</span>
+				</button>
+			</div>
+			<div class="flex flex-wrap gap-sm mt-1">
+				for i, q := range round.Questions {
+					<div
+						class={
+							"live-q-chip",
+							templ.KV("is-active", data.ActiveQ != nil && data.ActiveQ.ID == q.ID),
+							templ.KV("is-viewing", data.ViewedQ != nil && data.ViewedQ.ID == q.ID && (data.ActiveQ == nil || data.ActiveQ.ID != q.ID)),
+						}
+					>
+						<button
+							type="button"
+							class={
+								"tabular",
+								templ.KV("success", data.ActiveQ != nil && data.ActiveQ.ID == q.ID),
+								templ.KV("secondary", q.Status == "closed" && (data.ActiveQ == nil || data.ActiveQ.ID != q.ID)),
+							}
+							hx-post={ fmt.Sprintf("/admin/live/start/%d", q.ID) }
+							hx-target="#live-content"
+							hx-swap="innerHTML"
+							disabled?={ data.ActiveQ != nil && data.ActiveQ.ID == q.ID && q.Status == "active" }
+							title={ t(ctx, "admin.live.start") }
+						>
+							<span>Q{ fmt.Sprint(i + 1) }</span>
+							if q.Status == "closed" {
+								@IconCheck("13")
+							}
+						</button>
+						<button
+							type="button"
+							class="inspect-btn"
+							hx-get={ fmt.Sprintf("/admin/live/answers?questionId=%d", q.ID) }
+							hx-target="#answers-section"
+							hx-swap="outerHTML"
+							title={ t(ctx, "admin.live.inspect") }
+						>
+							{ t(ctx, "admin.live.inspect") }
+						</button>
+					</div>
+				}
+			</div>
+		}
+	</div>
+	@AdminAnswersSection(data.ViewedQ, data.Answers)
+	@AdminChatModerationCard(data.State.ChatVisible, data.Messages)
+}
+
+templ AdminAnswerCounter(questionID int64, submitted, totalTeams int) {
+	<span
+		id="live-answer-counter"
+		class={ "answer-counter-pill tabular", templ.KV("all-done", totalTeams > 0 && submitted >= totalTeams) }
+		hx-get={ fmt.Sprintf("/admin/live/counter?questionId=%d", questionID) }
+		hx-trigger="sse:answers-updated, sse:teams-changed"
+		hx-swap="outerHTML"
+	>
+		{ fmt.Sprintf("%d / %d", submitted, totalTeams) } { t(ctx, "admin.live.answeredCount") }
+	</span>
+}
+
+templ AdminAnswersSection(viewedQ *db.ActiveQuestionView, answers []db.TeamAnswerRow) {
+	<div
+		id="answers-section"
+		class="card"
+		if viewedQ != nil {
+			hx-get={ fmt.Sprintf("/admin/live/answers?questionId=%d", viewedQ.ID) }
+			hx-trigger="sse:answers-updated, sse:teams-changed"
+			hx-swap="outerHTML"
+		}
+	>
+		if viewedQ == nil {
+			<h2>{ t(ctx, "admin.live.answers") }</h2>
+			<p class="text-muted">{ t(ctx, "admin.live.selectToInspect") }</p>
+		} else {
+			<div class="flex justify-between items-center mb-1 flex-wrap gap-sm">
+				<div>
+					<h2 style="margin-bottom: 0.25rem;">{ t(ctx, "admin.live.answers") }</h2>
+					<p class="text-muted tabular" style="font-size: 0.9rem;">
+						{ t(ctx, "admin.live.viewingAnswersFor") }
+						<strong>{ viewedQ.RoundName } - Q{ fmt.Sprint(viewedQ.QuestionNumber) }</strong>
+						({ fmtPoints(viewedQ.MaxPoints) } { pointsWord(ctx, viewedQ.MaxPoints) }) - { viewedQ.Text }
+					</p>
+				</div>
+				<button
+					type="button"
+					class="small secondary"
+					hx-get={ fmt.Sprintf("/admin/live/answers?questionId=%d", viewedQ.ID) }
+					hx-target="#answers-section"
+					hx-swap="outerHTML"
+				>
+					@IconRefresh("14")
+					<span>{ t(ctx, "common.refresh") }</span>
+				</button>
+			</div>
+			if viewedQ.CorrectAnswer != "" {
+				<div class="answer-key-box mb-1">
+					@IconKey("15")
+					<strong>{ t(ctx, "admin.live.answerKey") }:</strong>
+					<span>{ viewedQ.CorrectAnswer }</span>
+				</div>
+			}
+			if len(answers) == 0 {
+				<p class="text-muted">{ t(ctx, "admin.live.noTeamsYet") }</p>
+			} else {
+				<div class="answers-compact-grid mt-1">
+					for _, row := range answers {
+						@AdminAnswerCard(viewedQ.Question, row)
+					}
+				</div>
+			}
+		}
+	</div>
+}
+
+templ AdminAnswerCard(q db.Question, row db.TeamAnswerRow) {
+	<div
+		id={ answerCardID(row.TeamID) }
+		class={
+			"answer-card",
+			templ.KV("no-answer", row.AnswerID == nil),
+			templ.KV("needs-grading", row.AnswerID != nil && row.Grading == ""),
+			templ.KV("graded", row.Grading != ""),
+		}
+	>
+		<div class="answer-card-header">
+			<span class="answer-card-team">{ row.TeamName }</span>
+			if row.Grading == "correct" {
+				<span class="grading-badge correct">@IconCheck("12")</span>
+			} else if row.Grading == "wrong" {
+				<span class="grading-badge wrong">@IconClose("12")</span>
+			} else if row.Grading == "partial" && row.Points != nil {
+				<span class="grading-badge partial tabular">{ fmtPoints(*row.Points) }</span>
+			}
+		</div>
+		<div class="answer-card-text">
+			if row.AnswerID != nil {
+				if row.Text != "" {
+					{ row.Text }
+				} else {
+					{ t(ctx, "admin.live.empty") }
+				}
+			} else {
+				<span class="text-muted">{ t(ctx, "admin.live.waiting") }</span>
+			}
+		</div>
+		<div class="answer-card-actions">
+			if row.AnswerID != nil {
+				<button
+					type="button"
+					class={ "grade-btn", templ.KV("active-correct", row.Grading == "correct") }
+					title={ t(ctx, "admin.live.correct") }
+					aria-label={ t(ctx, "admin.live.correct") }
+					hx-post={ fmt.Sprintf("/admin/live/grade/%d", *row.AnswerID) }
+					hx-vals={ fmt.Sprintf(`{"grading":"correct","points":"%s"}`, fmtPoints(q.MaxPoints)) }
+					hx-target={ "#" + answerCardID(row.TeamID) }
+					hx-swap="outerHTML"
+				>
+					@IconCheck("15")
+				</button>
+				<button
+					type="button"
+					class={ "grade-btn", templ.KV("active-wrong", row.Grading == "wrong") }
+					title={ t(ctx, "admin.live.wrong") }
+					aria-label={ t(ctx, "admin.live.wrong") }
+					hx-post={ fmt.Sprintf("/admin/live/grade/%d", *row.AnswerID) }
+					hx-vals='{"grading":"wrong","points":"0"}'
+					hx-target={ "#" + answerCardID(row.TeamID) }
+					hx-swap="outerHTML"
+				>
+					@IconClose("15")
+				</button>
+				<input
+					type="number"
+					name="points"
+					class="grade-points tabular"
+					min="0"
+					max={ fmtPoints(q.MaxPoints) }
+					step="0.5"
+					value={ optionalPointsStr(row.Points) }
+					placeholder={ t(ctx, "common.points") }
+					hx-post={ fmt.Sprintf("/admin/live/grade/%d", *row.AnswerID) }
+					hx-vals='{"grading":"partial"}'
+					hx-trigger="change"
+					hx-target={ "#" + answerCardID(row.TeamID) }
+					hx-swap="outerHTML"
+				/>
+			} else {
+				<button type="button" class="grade-btn" disabled>@IconCheck("15")</button>
+				<button type="button" class="grade-btn" disabled>@IconClose("15")</button>
+				<input type="number" class="grade-points" placeholder={ t(ctx, "common.points") } disabled/>
+			}
+		</div>
+	</div>
+}
+
+templ AdminChatModerationCard(chatVisible bool, messages []db.ChatMessage) {
+	<div
+		id="admin-chat-card"
+		class="card"
+		hx-get="/admin/live/chat"
+		hx-trigger="sse:chat-updated"
+		hx-swap="outerHTML"
+	>
+		<div class="flex justify-between items-center flex-wrap gap-sm mb-1">
+			<h2 style="margin-bottom: 0;" class="flex items-center gap-sm">
+				@IconChat("20")
+				<span>{ t(ctx, "admin.live.chatTitle") }</span>
+			</h2>
+			<button
+				type="button"
+				class={ "small", templ.KV("secondary", !chatVisible) }
+				hx-post="/admin/live/chat/toggle"
+				hx-target="#admin-chat-card"
+				hx-swap="outerHTML"
+			>
+				if chatVisible {
+					@IconEye("15")
+					<span>{ t(ctx, "admin.live.chatVisibleOnDisplay") }</span>
+				} else {
+					@IconEyeOff("15")
+					<span>{ t(ctx, "admin.live.chatHiddenOnDisplay") }</span>
+				}
+			</button>
+		</div>
+		if len(messages) == 0 {
+			<p class="text-muted">{ t(ctx, "admin.live.chatEmpty") }</p>
+		} else {
+			<div class="admin-chat-list">
+				for i := len(messages) - 1; i >= 0; i-- {
+					<div class="admin-chat-row">
+						<div class="admin-chat-body">
+							<strong>{ messages[i].TeamName }:</strong> { messages[i].Text }
+						</div>
+						<button
+							type="button"
+							class="small danger icon-only"
+							title={ t(ctx, "common.delete") }
+							aria-label={ t(ctx, "common.delete") }
+							hx-delete={ fmt.Sprintf("/admin/live/chat/%d", messages[i].ID) }
+							hx-target="#admin-chat-card"
+							hx-swap="outerHTML"
+						>
+							@IconTrash("14")
+						</button>
+					</div>
+				}
+			</div>
+		}
+	</div>
+}
+
+func optionalPointsStr(p *float64) string {
+	if p == nil {
+		return ""
+	}
+	return fmtPoints(*p)
+}

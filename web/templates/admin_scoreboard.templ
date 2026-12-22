@@ -1,0 +1,91 @@
+package templates
+
+import (
+	"fmt"
+	"pubquiz/internal/db"
+)
+
+templ AdminScoreboardPage(state db.QuizState, entries []db.ScoreboardEntry, teamCount int) {
+	@AdminLayout("scoreboard", teamCount) {
+		<div
+			id="scoreboard-content"
+			hx-get="/admin/scoreboard/partial"
+			hx-trigger="sse:teams-changed"
+			hx-swap="innerHTML"
+		>
+			@AdminScoreboardContent(state, entries)
+		</div>
+	}
+}
+
+templ AdminScoreboardContent(state db.QuizState, entries []db.ScoreboardEntry) {
+	<div class="card">
+		<div class="flex justify-between items-center mb-1 flex-wrap">
+			<h2 style="margin-bottom: 0;">{ t(ctx, "admin.scoreboard.title") }</h2>
+			if state.ScoreboardVisible && len(entries) > 0 {
+				<span class="text-muted tabular" style="font-size: 0.9rem;">
+					{ fmt.Sprintf("%d / %d", state.ScoreboardRevealedCount, len(entries)) }
+				</span>
+			}
+		</div>
+		<div class="flex gap-sm flex-wrap mt-1">
+			<button
+				type="button"
+				class={ "small", templ.KV("secondary", state.ScoreboardVisible), templ.KV("accent", !state.ScoreboardVisible) }
+				hx-post="/admin/scoreboard/toggle"
+				hx-target="#scoreboard-content"
+				hx-swap="innerHTML"
+			>
+				if state.ScoreboardVisible {
+					{ t(ctx, "admin.live.hideScoreboard") }
+				} else {
+					{ t(ctx, "admin.live.showScoreboard") }
+				}
+			</button>
+			<button
+				id="reveal-next-btn"
+				type="button"
+				class="small"
+				hx-post="/admin/scoreboard/reveal/next"
+				hx-target="#scoreboard-content"
+				hx-swap="innerHTML"
+			>
+				{ t(ctx, "scoreboard.revealNext") }
+			</button>
+			<button
+				type="button"
+				class="small secondary"
+				hx-post="/admin/scoreboard/reveal/all"
+				hx-target="#scoreboard-content"
+				hx-swap="innerHTML"
+			>
+				{ t(ctx, "scoreboard.revealAll") }
+			</button>
+			<button
+				type="button"
+				class="small secondary"
+				hx-post="/admin/scoreboard/reveal/reset"
+				hx-target="#scoreboard-content"
+				hx-swap="innerHTML"
+			>
+				{ t(ctx, "scoreboard.reset") }
+			</button>
+		</div>
+		<p class="text-muted mt-1" style="font-size: 0.8rem;">
+			{ t(ctx, "admin.scoreboard.spaceHint") }
+		</p>
+		if len(entries) == 0 {
+			<p class="text-muted mt-2">{ t(ctx, "admin.scoreboard.noScores") }</p>
+		} else {
+			<div class="scoreboard mt-2">
+				for i, entry := range entries {
+					<div class="scoreboard-row">
+						<span class="rank tabular">#{ fmt.Sprint(i + 1) }</span>
+						<span class="team">{ entry.TeamName }</span>
+						<span class="points tabular">{ fmtPoints(entry.TotalPoints) } { t(ctx, "common.points") }</span>
+					</div>
+				}
+			</div>
+		}
+	</div>
+}

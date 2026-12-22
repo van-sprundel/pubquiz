@@ -1,0 +1,102 @@
+package templates
+
+import (
+	"fmt"
+	"pubquiz/internal/db"
+)
+
+templ AdminTeamsPage(teams []db.Team, connected map[int64]bool) {
+	@AdminLayout("teams", len(teams)) {
+		<div class="card">
+			<h2>{ t(ctx, "admin.teams.addTitle") }</h2>
+			<form
+				class="flex gap-sm"
+				hx-post="/admin/teams"
+				hx-target="#teams-list-card"
+				hx-swap="outerHTML"
+				hx-on::after-request="if(event.detail.successful) this.reset()"
+			>
+				<input
+					type="text"
+					name="name"
+					placeholder={ t(ctx, "admin.teams.teamNamePlaceholder") }
+					maxlength="50"
+					required
+				/>
+				<button type="submit">{ t(ctx, "common.add") }</button>
+			</form>
+		</div>
+		@AdminTeamsCard(teams, connected, false)
+	}
+}
+
+templ AdminTeamsCard(teams []db.Team, connected map[int64]bool, includeCountOOB bool) {
+	<div
+		id="teams-list-card"
+		class="card"
+		hx-get="/admin/teams/partial"
+		hx-trigger="sse:teams-changed"
+		hx-swap="outerHTML"
+	>
+		<h2>{ t(ctx, "admin.dashboard.tabs.teams") }</h2>
+		if len(teams) == 0 {
+			<p class="text-muted">{ t(ctx, "admin.teams.noTeams") }</p>
+		} else {
+			<div class="team-list">
+				for _, team := range teams {
+					<div class="team-row">
+						<div class="team-row-info">
+							<span class="team-row-name">{ team.Name }</span>
+							@TeamStatusDot(team.ID, connected[team.ID], false)
+						</div>
+						<div class="team-row-actions">
+							<span class="team-code-pill tabular">{ team.Code }</span>
+							<button
+								type="button"
+								class="small secondary icon-only copy-code-btn"
+								data-copy-code={ team.Code }
+								data-copied-label={ t(ctx, "common.copied") }
+								title={ t(ctx, "common.copy") }
+								aria-label={ t(ctx, "common.copy") }
+							>
+								@IconCopy("15")
+							</button>
+							<button
+								type="button"
+								class="small danger icon-only"
+								hx-delete={ fmt.Sprintf("/admin/teams/%d", team.ID) }
+								hx-target="#teams-list-card"
+								hx-swap="outerHTML"
+								hx-confirm={ t(ctx, "admin.teams.confirmDelete") }
+								title={ t(ctx, "common.delete") }
+								aria-label={ t(ctx, "common.delete") }
+							>
+								@IconTrash("15")
+							</button>
+						</div>
+					</div>
+				}
+			</div>
+		}
+	</div>
+	if includeCountOOB {
+		<span id="admin-team-count" class="tabular" hx-swap-oob="innerHTML">{ fmt.Sprint(len(teams)) }</span>
+	}
+}
+
+templ TeamStatusDot(teamID int64, online bool, oob bool) {
+	<span
+		id={ teamDotID(teamID) }
+		if oob {
+			hx-swap-oob="outerHTML"
+		}
+		class={ "presence-pill", templ.KV("online", online), templ.KV("offline", !online) }
+	>
+		<span class={ "status-dot", templ.KV("connected", online), templ.KV("disconnected", !online) }></span>
+		if online {
+			<span>{ t(ctx, "admin.teams.connected") }</span>
+		} else {
+			<span>{ t(ctx, "common.offline") }</span>
+		}
+	</span>
+}

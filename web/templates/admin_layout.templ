@@ -1,0 +1,41 @@
+package templates
+
+import "fmt"
+
+templ AdminLayout(activeTab string, teamCount int) {
+	@Layout(t(ctx, "admin.dashboard.title") + " - " + t(ctx, "home.title")) {
+		<div class="container" hx-ext="sse" sse-connect="/events/admin">
+			<div class="flex justify-between items-center mb-2 flex-wrap">
+				<h1 style="margin-bottom: 0;">{ t(ctx, "admin.dashboard.title") }</h1>
+				<div class="flex gap-sm items-center">
+					@LanguageSwitcher()
+					<a href="/display" target="_blank" class="button small accent">
+						@IconMonitor("15")
+						<span>{ t(ctx, "admin.scoreboard.openExternal") }</span>
+					</a>
+					<form method="POST" action="/admin/logout" style="display:inline;">
+						<button type="submit" class="small secondary">{ t(ctx, "admin.dashboard.logout") }</button>
+					</form>
+				</div>
+			</div>
+			<nav class="tabs">
+				<a href="/admin/teams" class={ "tab", templ.KV("active", activeTab == "teams") }>
+					{ t(ctx, "admin.dashboard.tabs.teams") } (<span id="admin-team-count" class="tabular">{ fmt.Sprint(teamCount) }</span>)
+				</a>
+				<a href="/admin/rounds" class={ "tab", templ.KV("active", activeTab == "rounds") }>
+					{ t(ctx, "admin.dashboard.tabs.rounds") }
+				</a>
+				<a href="/admin/live" class={ "tab", templ.KV("active", activeTab == "live") }>
+					{ t(ctx, "admin.dashboard.tabs.live") }
+				</a>
+				<a href="/admin/scoreboard" class={ "tab", templ.KV("active", activeTab == "scoreboard") }>
+					{ t(ctx, "admin.dashboard.tabs.scoreboard") }
+				</a>
+			</nav>
+			<!-- Hidden SSE sink for OOB presence updates -->
+			<div style="display:none;" sse-swap="team-presence" hx-swap="innerHTML"></div>
+			{ children... }
+		</div>
+		<div id="modal-root"></div>
+	}
+}

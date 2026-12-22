@@ -1,0 +1,362 @@
+package templates
+
+import (
+	"fmt"
+	"pubquiz/internal/db"
+)
+
+templ AdminRoundsPage(rounds []db.Round, teamCount int) {
+	@AdminLayout("rounds", teamCount) {
+		<div id="rounds-content">
+			@AdminRoundsContent(rounds, "", false)
+		</div>
+	}
+}
+
+templ AdminRoundsContent(rounds []db.Round, importMsg string, importErr bool) {
+	<div class="card">
+		<div class="flex justify-between items-center flex-wrap gap-sm mb-2">
+			<h2 style="margin-bottom: 0;">{ t(ctx, "admin.rounds.addTitle") }</h2>
+			<div class="flex gap-sm items-center flex-wrap">
+				<a href="/admin/rounds/export" class="button small secondary">
+					@IconDownload("15")
+					<span>{ t(ctx, "admin.rounds.exportJson") }</span>
+				</a>
+				<form
+					hx-post="/admin/rounds/import"
+					hx-encoding="multipart/form-data"
+					hx-target="#rounds-content"
+					hx-swap="innerHTML"
+					style="display:inline;"
+				>
+					<label class="button small secondary" style="cursor:pointer; margin:0;">
+						@IconUpload("15")
+						<span>{ t(ctx, "admin.rounds.importJson") }</span>
+						<input
+							type="file"
+							name="file"
+							accept="application/json,.json"
+							style="display:none;"
+							onchange="this.form.requestSubmit()"
+						/>
+					</label>
+				</form>
+			</div>
+		</div>
+		if importMsg != "" {
+			<p class={ "mb-1", templ.KV("text-error", importErr), templ.KV("text-success", !importErr) } style="font-size: 0.9rem;">
+				{ importMsg }
+			</p>
+		}
+		<form
+			class="flex gap-sm"
+			hx-post="/admin/rounds"
+			hx-target="#rounds-content"
+			hx-swap="innerHTML"
+		>
+			<input
+				type="text"
+				name="name"
+				placeholder={ t(ctx, "admin.rounds.roundNamePlaceholder") }
+				required
+			/>
+			<button type="submit">{ t(ctx, "admin.rounds.addButton") }</button>
+		</form>
+	</div>
+	if len(rounds) > 0 {
+		<div class="card">
+			<h2>{ t(ctx, "admin.rounds.addQuestionTitle") }</h2>
+			<form
+				hx-post="/admin/questions"
+				hx-target="#rounds-content"
+				hx-swap="innerHTML"
+			>
+				<div class="input-group">
+					<label for="round-select">{ t(ctx, "admin.rounds.selectRound") }</label>
+					<select id="round-select" name="roundId" required>
+						<option value="">{ t(ctx, "admin.rounds.selectRoundPlaceholder") }</option>
+						for _, round := range rounds {
+							<option value={ intStr(round.ID) }>{ round.Name }</option>
+						}
+					</select>
+				</div>
+				<div class="flex gap-sm mb-1">
+					<input
+						type="text"
+						name="text"
+						placeholder={ t(ctx, "admin.rounds.questionPlaceholder") }
+						style="flex: 1;"
+						required
+					/>
+					<input
+						type="number"
+						name="maxPoints"
+						min="0.5"
+						max="10"
+						step="0.5"
+						value="1"
+						style="width: 90px;"
+						title={ t(ctx, "common.points") }
+					/>
+					<button type="submit">{ t(ctx, "common.add") }</button>
+				</div>
+				<input
+					type="text"
+					name="correctAnswer"
+					placeholder={ t(ctx, "admin.rounds.correctAnswerPlaceholder") }
+				/>
+			</form>
+		</div>
+	}
+	for _, round := range rounds {
+		<div class="card">
+			@AdminRoundHeader(round, false)
+			if len(round.Questions) == 0 {
+				<p class="text-muted">{ t(ctx, "admin.rounds.noQuestions") }</p>
+			} else {
+				<div class="question-list" role="list" data-round-id={ intStr(round.ID) }>
+					for i, question := range round.Questions {
+						<div
+							class="question-item"
+							draggable="true"
+							role="listitem"
+							data-question-id={ intStr(question.ID) }
+						>
+							<span class="drag-handle" title={ t(ctx, "admin.rounds.dragToReorder") }>
+								@IconGrip("16")
+							</span>
+							<div class="question-number tabular">Q{ fmt.Sprint(i + 1) }</div>
+							<div class="question-text">
+								<div>
+									<span>{ question.Text }</span>
+									<span class="text-muted tabular"> ({ fmtPoints(question.MaxPoints) } { t(ctx, "common.points") })</span>
+									if question.MediaURL != "" {
+										<span class="media-badge" title={ t(ctx, "admin.rounds.hasMedia") }>
+											if question.MediaType == "image" {
+												@IconImage("15")
+											} else if question.MediaType == "video" {
+												@IconVideo("15")
+											} else if question.MediaType == "audio" {
+												@IconAudio("15")
+											}
+										</span>
+									}
+								</div>
+								if question.CorrectAnswer != "" {
+									<div class="question-key-preview">
+										@IconKey("12")
+										<span>{ question.CorrectAnswer }</span>
+									</div>
+								}
+							</div>
+							<div class="question-actions">
+								<span class={ "badge", question.Status }>
+									{ t(ctx, "admin.status."+question.Status) }
+								</span>
+								<button
+									type="button"
+									class="small secondary icon-only"
+									title={ t(ctx, "common.edit") }
+									aria-label={ t(ctx, "common.edit") }
+									hx-get={ fmt.Sprintf("/admin/questions/%d/edit", question.ID) }
+									hx-target="#modal-root"
+									hx-swap="innerHTML"
+								>
+									@IconEdit("15")
+								</button>
+								<button
+									type="button"
+									class="small danger icon-only"
+									title={ t(ctx, "common.delete") }
+									aria-label={ t(ctx, "common.delete") }
+									hx-delete={ fmt.Sprintf("/admin/questions/%d", question.ID) }
+									hx-target="#rounds-content"
+									hx-swap="innerHTML"
+									hx-confirm={ t(ctx, "admin.rounds.confirmDeleteQuestion") }
+								>
+									@IconTrash("15")
+								</button>
+							</div>
+						</div>
+					}
+				</div>
+			}
+		</div>
+	}
+}
+
+templ AdminRoundHeader(round db.Round, editing bool) {
+	<div id={ roundHeaderID(round.ID) } class="flex justify-between items-center mb-1">
+		if editing {
+			<form
+				class="flex gap-sm"
+				style="flex: 1;"
+				hx-put={ fmt.Sprintf("/admin/rounds/%d", round.ID) }
+				hx-target={ "#" + roundHeaderID(round.ID) }
+				hx-swap="outerHTML"
+			>
+				<input type="text" name="name" value={ round.Name } required autofocus/>
+				<button type="submit" class="small">{ t(ctx, "common.save") }</button>
+				<button
+					type="button"
+					class="small secondary"
+					hx-get={ fmt.Sprintf("/admin/rounds/%d/header", round.ID) }
+					hx-target={ "#" + roundHeaderID(round.ID) }
+					hx-swap="outerHTML"
+				>
+					{ t(ctx, "common.cancel") }
+				</button>
+			</form>
+		} else {
+			<h3 style="margin-bottom: 0;">{ round.Name }</h3>
+			<div class="flex gap-sm">
+				<button
+					type="button"
+					class="small secondary"
+					hx-get={ fmt.Sprintf("/admin/rounds/%d/header?edit=1", round.ID) }
+					hx-target={ "#" + roundHeaderID(round.ID) }
+					hx-swap="outerHTML"
+				>
+					@IconEdit("14")
+					<span>{ t(ctx, "common.edit") }</span>
+				</button>
+				<button
+					type="button"
+					class="small danger"
+					hx-delete={ fmt.Sprintf("/admin/rounds/%d", round.ID) }
+					hx-target="#rounds-content"
+					hx-swap="innerHTML"
+					hx-confirm={ t(ctx, "admin.rounds.confirmDeleteRound") }
+				>
+					@IconTrash("14")
+					<span>{ t(ctx, "common.delete") }</span>
+				</button>
+			</div>
+		}
+	</div>
+}
+
+templ AdminEditQuestionModal(q db.Question) {
+	<div class="modal-overlay" onclick="if(event.target===this) document.getElementById('modal-root').innerHTML=''">
+		<div class="modal" role="dialog" aria-modal="true">
+			<div class="modal-header">
+				<h2>{ t(ctx, "admin.rounds.editQuestion") }</h2>
+				<button
+					type="button"
+					class="small secondary icon-only"
+					aria-label={ t(ctx, "common.cancel") }
+					onclick="document.getElementById('modal-root').innerHTML=''"
+				>
+					@IconClose("16")
+				</button>
+			</div>
+			<form
+				hx-put={ fmt.Sprintf("/admin/questions/%d", q.ID) }
+				hx-target="#rounds-content"
+				hx-swap="innerHTML"
+				hx-on::after-request="if(event.detail.successful) document.getElementById('modal-root').innerHTML=''"
+			>
+				<div class="modal-body">
+					<div class="input-group">
+						<label for="edit-question-text">{ t(ctx, "admin.rounds.questionPlaceholder") }</label>
+						<textarea id="edit-question-text" name="text" rows="3" required>{ q.Text }</textarea>
+					</div>
+					<div class="input-group">
+						<label for="edit-question-key">{ t(ctx, "admin.rounds.correctAnswerLabel") }</label>
+						<input
+							id="edit-question-key"
+							type="text"
+							name="correctAnswer"
+							value={ q.CorrectAnswer }
+							placeholder={ t(ctx, "admin.rounds.correctAnswerPlaceholder") }
+						/>
+					</div>
+					<div class="input-group">
+						<label for="edit-question-points">{ t(ctx, "common.points") }</label>
+						<input
+							id="edit-question-points"
+							type="number"
+							name="maxPoints"
+							min="0.5"
+							max="10"
+							step="0.5"
+							value={ fmtPoints(q.MaxPoints) }
+							required
+						/>
+					</div>
+					<div class="input-group">
+						<span class="input-label">{ t(ctx, "admin.rounds.media") }</span>
+						@AdminModalMediaSection(q.MediaURL, q.MediaType, q.ShowMediaOnPlay, "")
+					</div>
+				</div>
+				<div class="modal-footer">
+					<button
+						type="button"
+						class="secondary"
+						onclick="document.getElementById('modal-root').innerHTML=''"
+					>
+						{ t(ctx, "common.cancel") }
+					</button>
+					<button type="submit">{ t(ctx, "admin.rounds.saveChanges") }</button>
+				</div>
+			</form>
+		</div>
+	</div>
+}
+
+templ AdminModalMediaSection(mediaURL, mediaType string, showOnPlay bool, errMsg string) {
+	<div id="modal-media-section">
+		<input type="hidden" name="mediaUrl" value={ mediaURL }/>
+		<input type="hidden" name="mediaType" value={ mediaType }/>
+		if mediaURL != "" {
+			<div class="media-preview">
+				if mediaType == "image" {
+					<img src={ mediaURL } alt="Question media"/>
+				} else if mediaType == "video" {
+					<video src={ mediaURL } controls></video>
+				} else if mediaType == "audio" {
+					<audio src={ mediaURL } controls></audio>
+				}
+				if mediaType == "image" {
+					<label class="checkbox-row mt-1">
+						<input type="checkbox" name="showMediaOnPlay" value="1" checked?={ showOnPlay }/>
+						<span>{ t(ctx, "admin.rounds.showMediaOnPlay") }</span>
+					</label>
+				}
+				<div class="mt-1">
+					<button
+						type="button"
+						class="small danger"
+						hx-post="/admin/upload/clear"
+						hx-target="#modal-media-section"
+						hx-swap="outerHTML"
+					>
+						@IconTrash("14")
+						<span>{ t(ctx, "admin.rounds.removeMedia") }</span>
+					</button>
+				</div>
+			</div>
+		} else {
+			<div class="upload-area">
+				<input
+					type="file"
+					name="file"
+					id="media-upload"
+					accept="image/*,video/*,audio/*"
+					hx-post="/admin/upload"
+					hx-encoding="multipart/form-data"
+					hx-trigger="change"
+					hx-target="#modal-media-section"
+					hx-swap="outerHTML"
+				/>
+				<label for="media-upload" class="upload-label">
+					@IconUpload("18")
+					<span>{ t(ctx, "admin.rounds.uploadMedia") }</span>
+				</label>
+			</div>
+		}
+		if errMsg != "" {
+			<p class="error-text mt-1">{ errMsg }</p>
+		}
+	</div>
+}

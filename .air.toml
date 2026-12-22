@@ -1,0 +1,15 @@
+root = "."
+tmp_dir = "tmp"
+
+[build]
+cmd = "templ generate && go build -o ./tmp/pubquiz ./cmd/server"
+bin = "./tmp/pubquiz"
+delay = 200
+include_ext = ["go", "templ", "css", "js", "sql", "json"]
+exclude_dir = ["tmp", "data", ".git"]
+exclude_regex = ["_templ\\.go$"]
+kill_delay = "500ms"
+send_interrupt = true
+
+[log]
+time = false

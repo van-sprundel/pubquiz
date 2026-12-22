@@ -1,0 +1,304 @@
+package templates
+
+import (
+	"context"
+	"fmt"
+	"pubquiz/internal/db"
+)
+
+templ PlayPage(team db.Team, state db.QuizState, activeQ *db.ActiveQuestionView, activeRound *db.RoundView, myAnswer *db.Answer) {
+	@Layout(team.Name + " - " + t(ctx, "home.title")) {
+		<div class="play-container" hx-ext="sse" sse-connect="/events/play">
+			<div class="play-header">
+				<div class="play-header-left">
+					@PlayTeamHeader(team, state.QuizStarted, false, "", false)
+				</div>
+				<div class="play-header-right">
+					<span
+						id="play-conn-pill"
+						class="conn-pill"
+						data-connected-label={ t(ctx, "common.connected") }
+						data-reconnecting-label={ t(ctx, "common.reconnecting") }
+					>
+						<span class="status-dot"></span>
+						<span class="conn-pill-text">{ t(ctx, "common.reconnecting") }</span>
+					</span>
+					<form method="POST" action="/leave">
+						<button type="submit" class="small secondary">{ t(ctx, "play.leave") }</button>
+					</form>
+				</div>
+			</div>
+			<div id="play-stage" sse-swap="stage-changed" hx-swap="innerHTML">
+				@PlayStagePayload(team, state, activeQ, activeRound, myAnswer, false)
+			</div>
+			<!-- Hidden SSE sink for OOB updates (e.g. question-closed locking only answer panel & badge) -->
+			<div style="display:none;" sse-swap="question-closed" hx-swap="innerHTML"></div>
+			<form
+				class="message-input-container"
+				hx-post="/play/chat"
+				hx-swap="none"
+				hx-on::after-request="if(event.detail.successful) this.reset()"
+			>
+				<input
+					type="text"
+					name="text"
+					placeholder={ t(ctx, "play.message.placeholder") }
+					maxlength="500"
+					autocomplete="off"
+					required
+				/>
+				<button type="submit">
+					@IconSend("16")
+					<span>{ t(ctx, "play.message.send") }</span>
+				</button>
+			</form>
+		</div>
+	}
+}
+
+func activeQuestionIDAttr(q *db.ActiveQuestionView) string {
+	if q == nil {
+		return ""
+	}
+	return intStr(q.ID)
+}
+
+func activeRoundIDAttr(r *db.RoundView) string {
+	if r == nil {
+		return ""
+	}
+	return intStr(r.ID)
+}
+
+func questionLockedAttr(q *db.ActiveQuestionView) string {
+	if q != nil && q.Status == "closed" {
+		return "true"
+	}
+	return "false"
+}
+
+templ PlayStagePayload(team db.Team, state db.QuizState, activeQ *db.ActiveQuestionView, activeRound *db.RoundView, myAnswer *db.Answer, includeTeamHeaderOOB bool) {
+	<div
+		id="play-stage-data"
+		data-question-id={ activeQuestionIDAttr(activeQ) }
+		data-round-id={ activeRoundIDAttr(activeRound) }
+		data-locked={ questionLockedAttr(activeQ) }
+	>
+		@PlayStageInner(team, state, activeQ, activeRound, myAnswer)
+	</div>
+	if includeTeamHeaderOOB {
+		@PlayTeamHeader(team, state.QuizStarted, false, "", true)
+	}
+}
+
+templ PlayStageInner(team db.Team, state db.QuizState, activeQ *db.ActiveQuestionView, activeRound *db.RoundView, myAnswer *db.Answer) {
+	if activeQ == nil {
+		<div class="card waiting-screen">
+			if activeRound != nil {
+				<span class="badge active mb-1">{ t(ctx, "play.waiting.roundUpNext") }</span>
+				<h2>{ t(ctx, "display.roundPrefix") } { fmt.Sprint(activeRound.RoundNumber) }: { activeRound.Name }</h2>
+				<p class="text-muted pulse">{ t(ctx, "play.waiting.subtitle") }</p>
+			} else {
+				<h2>{ t(ctx, "play.waiting.title") }</h2>
+				<p class="text-muted pulse">{ t(ctx, "play.waiting.subtitle") }</p>
+			}
+			if !state.QuizStarted {
+				<p class="text-muted mt-2" style="font-size: 0.9rem;">
+					{ t(ctx, "play.waiting.editTeamName") }
+				</p>
+				<div class="team-code-display mt-2">
+					<p class="text-muted" style="font-size: 0.8rem; margin-bottom: 0.25rem;">
+						{ t(ctx, "play.waiting.shareCode") }
+					</p>
+					<span class="team-code tabular">{ team.Code }</span>
+				</div>
+			}
+		</div>
+	} else {
+		<div class="card">
+			<div class="flex justify-between items-center mb-1">
+				@PlayQuestionStatusBadge(activeQ.Status == "closed", false)
+				<span class="text-muted tabular">
+					{ activeQ.RoundName } - Q{ fmt.Sprint(activeQ.QuestionNumber) }
+				</span>
+			</div>
+			<p class="text-muted mb-1 tabular" style="font-size: 0.875rem;">
+				{ fmtPoints(activeQ.MaxPoints) } { pointsWord(ctx, activeQ.MaxPoints) }
+			</p>
+			<div class="question-display">
+				{ activeQ.Text }
+			</div>
+			if activeQ.ShowMediaOnPlay && activeQ.MediaURL != "" && activeQ.MediaType == "image" {
+				<div class="question-media mt-2">
+					<img src={ activeQ.MediaURL } alt="Question media"/>
+				</div>
+			}
+		</div>
+		@PlayAnswerPanel(team, activeQ, myAnswer, "", false)
+	}
+}
+
+templ PlayQuestionStatusBadge(locked bool, oob bool) {
+	<span
+		id="question-status-badge"
+		if oob {
+			hx-swap-oob="outerHTML"
+		}
+		class={ "badge", templ.KV("closed", locked), templ.KV("active", !locked) }
+	>
+		if locked {
+			{ t(ctx, "play.question.locked") }
+		} else {
+			{ t(ctx, "play.question.active") }
+		}
+	</span>
+}
+
+templ PlayAnswerPanel(team db.Team, q *db.ActiveQuestionView, myAnswer *db.Answer, savedAt string, oob bool) {
+	<div
+		id="answer-panel"
+		class="card"
+		if oob {
+			hx-swap-oob="outerHTML"
+		}
+	>
+		<div class="flex justify-between items-center mb-1">
+			<h3 style="margin-bottom: 0;">{ t(ctx, "play.answer.title") }</h3>
+			if myAnswer != nil && q.Status != "closed" {
+				<span class="received-pill tabular">
+					@IconCheck("14")
+					if savedAt != "" {
+						<span>{ t(ctx, "play.answer.submittedAt") } { savedAt }</span>
+					} else {
+						<span>{ t(ctx, "play.answer.submitted") }</span>
+					}
+				</span>
+			}
+		</div>
+		if q.Status == "closed" {
+			<div class="locked-overlay">
+				<p class="text-warning" style="font-weight: 600;">{ t(ctx, "play.answer.questionClosed") }</p>
+				<p class="text-muted mt-1">
+					if myAnswer != nil && myAnswer.Text != "" {
+						{ myAnswer.Text }
+					} else {
+						{ t(ctx, "play.answer.noAnswer") }
+					}
+				</p>
+			</div>
+		} else {
+			<form
+				id="answer-form"
+				hx-post="/play/answer"
+				hx-target="#answer-panel"
+				hx-swap="outerHTML"
+				data-draft-key={ fmt.Sprintf("answer_%s_%d", team.Code, q.ID) }
+				data-submitted={ answerText(myAnswer) }
+			>
+				<input type="hidden" name="questionId" value={ intStr(q.ID) }/>
+				<textarea
+					class="answer-textarea"
+					name="text"
+					placeholder={ t(ctx, "play.answer.placeholder") }
+				>{ answerText(myAnswer) }</textarea>
+				<div class="flex justify-between items-center mt-1 gap-sm">
+					<span
+						id="answer-status"
+						class="text-muted tabular"
+						style="font-size: 0.875rem;"
+						data-base-text={ answerStatusText(ctx, myAnswer, savedAt) }
+						data-unsaved-label={ t(ctx, "play.answer.unsavedChanges") }
+						data-draft-label={ t(ctx, "play.answer.draftSaved") }
+					>
+						{ answerStatusText(ctx, myAnswer, savedAt) }
+					</span>
+					<button type="submit">
+						{ t(ctx, "play.answer.submit") }
+					</button>
+				</div>
+			</form>
+		}
+	</div>
+}
+
+func answerText(a *db.Answer) string {
+	if a == nil {
+		return ""
+	}
+	return a.Text
+}
+
+func answerStatusText(ctx context.Context, a *db.Answer, savedAt string) string {
+	if savedAt != "" {
+		return t(ctx, "play.answer.submittedAt") + " " + savedAt
+	}
+	if a != nil {
+		return t(ctx, "play.answer.submitted")
+	}
+	return t(ctx, "play.answer.typeBelow")
+}
+
+templ PlayQuestionClosedBundle(team db.Team, q *db.ActiveQuestionView, myAnswer *db.Answer) {
+	@PlayQuestionStatusBadge(true, true)
+	@PlayAnswerPanel(team, q, myAnswer, "", true)
+}
+
+templ PlayTeamHeader(team db.Team, quizStarted bool, editing bool, errMsg string, oob bool) {
+	<div
+		id="team-header"
+		if oob {
+			hx-swap-oob="outerHTML"
+		}
+	>
+		if editing && !quizStarted {
+			<form
+				class="team-name-edit"
+				hx-post="/play/team-name"
+				hx-target="#team-header"
+				hx-swap="outerHTML"
+			>
+				<input
+					type="text"
+					name="name"
+					value={ team.Name }
+					maxlength="50"
+					placeholder={ t(ctx, "play.teamName.placeholder") }
+					required
+					autofocus
+				/>
+				<div class="team-name-edit-buttons">
+					<button type="submit" class="small">{ t(ctx, "common.save") }</button>
+					<button
+						type="button"
+						class="small secondary"
+						hx-get="/play/team-header"
+						hx-target="#team-header"
+						hx-swap="outerHTML"
+					>
+						{ t(ctx, "common.cancel") }
+					</button>
+				</div>
+				if errMsg != "" {
+					<p class="error-text">{ errMsg }</p>
+				}
+			</form>
+		} else {
+			<div class="team-name-display">
+				<h2>{ team.Name }</h2>
+				if !quizStarted {
+					<button
+						type="button"
+						class="small secondary edit-btn"
+						title={ t(ctx, "play.teamName.edit") }
+						aria-label={ t(ctx, "play.teamName.edit") }
+						hx-get="/play/team-header?edit=1"
+						hx-target="#team-header"
+						hx-swap="outerHTML"
+					>
+						@IconEdit("15")
+					</button>
+				}
+			</div>
+		}
+	</div>
+}

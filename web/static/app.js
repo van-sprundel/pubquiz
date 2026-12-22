@@ -1,0 +1,257 @@
+// Minimal client helpers for Pub Quiz (HTMX + SSE).
+(() => {
+	// 1. Player answer localStorage draft backup & dirty-state indicator.
+	function initAnswerDraft(root) {
+		const form = (root || document).querySelector("#answer-form");
+		if (!form || form.dataset.draftBound === "1") return;
+		form.dataset.draftBound = "1";
+
+		const textarea = form.querySelector("textarea[name='text']");
+		const submitBtn = form.querySelector("button[type='submit']");
+		const statusEl = form.querySelector("#answer-status");
+		const storageKey = form.dataset.draftKey;
+		if (!textarea || !storageKey) return;
+
+		let submitted = form.dataset.submitted || "";
+
+		if (!submitted) {
+			const saved = localStorage.getItem(storageKey);
+			if (saved) {
+				textarea.value = saved;
+			}
+		}
+
+		function syncUI() {
+			const val = textarea.value;
+			if (submitBtn) {
+				submitBtn.disabled = !val.trim();
+			}
+			const dirty = val !== submitted;
+			if (dirty) {
+				localStorage.setItem(storageKey, val);
+			} else {
+				localStorage.removeItem(storageKey);
+			}
+			if (statusEl) {
+				const base = statusEl.dataset.baseText || "";
+				if (submitted && dirty) {
+					statusEl.innerHTML = `${escapeHTML(base)} <span style="color: var(--warning);">(${escapeHTML(statusEl.dataset.unsavedLabel || "")})</span>`;
+				} else if (!submitted && val.length > 0) {
+					statusEl.innerHTML = `<span style="color: var(--warning);">${escapeHTML(statusEl.dataset.draftLabel || "")}</span>`;
+				} else {
+					statusEl.textContent = base;
+				}
+			}
+		}
+
+		textarea.addEventListener("input", syncUI);
+		form.addEventListener("htmx:afterRequest", (e) => {
+			if (e.detail && e.detail.successful) {
+				submitted = textarea.value;
+				form.dataset.submitted = submitted;
+				localStorage.removeItem(storageKey);
+			}
+		});
+
+		syncUI();
+	}
+
+	function escapeHTML(str) {
+		return str
+			.replaceAll("&", "&amp;")
+			.replaceAll("<", "&lt;")
+			.replaceAll(">", "&gt;");
+	}
+
+	// 2. Display floating chat toasts: cap visible count and auto-fade after 10s.
+	function scheduleChatToasts() {
+		const stack = document.getElementById("display-chat-toasts");
+		if (!stack) return;
+
+		const toasts = Array.from(stack.querySelectorAll(".chat-toast"));
+		while (toasts.length > 5) {
+			const oldest = toasts.shift();
+			oldest.remove();
+		}
+
+		toasts.forEach((toast) => {
+			if (toast.dataset.timerBound === "1") return;
+			toast.dataset.timerBound = "1";
+			const delay = Number(toast.dataset.autoDismiss || 10000);
+			setTimeout(() => {
+				toast.classList.add("is-fading");
+				setTimeout(() => toast.remove(), 400);
+			}, delay);
+		});
+	}
+
+	// 3. Admin drag-and-drop question reordering (same round).
+	let draggedEl = null;
+
+	function initQuestionDnD(root) {
+		const lists = (root || document).querySelectorAll(".question-list[data-round-id]");
+		lists.forEach((list) => {
+			if (list.dataset.dndBound === "1") return;
+			list.dataset.dndBound = "1";
+
+			list.addEventListener("dragstart", (e) => {
+				const item = e.target.closest(".question-item");
+				if (!item) return;
+				draggedEl = item;
+				item.classList.add("dragging");
+				e.dataTransfer.effectAllowed = "move";
+				e.dataTransfer.setData("text/plain", item.dataset.questionId || "");
+			});
+
+			list.addEventListener("dragover", (e) => {
+				if (!draggedEl || draggedEl.parentElement !== list) return;
+				e.preventDefault();
+				const target = e.target.closest(".question-item");
+				list.querySelectorAll(".drag-over").forEach((el) => el.classList.remove("drag-over"));
+				if (target && target !== draggedEl) {
+					target.classList.add("drag-over");
+				}
+			});
+
+			list.addEventListener("dragleave", (e) => {
+				const target = e.target.closest(".question-item");
+				if (target) target.classList.remove("drag-over");
+			});
+
+			list.addEventListener("drop", async (e) => {
+				if (!draggedEl || draggedEl.parentElement !== list) return;
+				e.preventDefault();
+				list.querySelectorAll(".drag-over").forEach((el) => el.classList.remove("drag-over"));
+
+				const target = e.target.closest(".question-item");
+				if (!target || target === draggedEl) return;
+
+				const items = Array.from(list.querySelectorAll(".question-item"));
+				const fromIdx = items.indexOf(draggedEl);
+				const toIdx = items.indexOf(target);
+				if (fromIdx < toIdx) {
+					target.after(draggedEl);
+				} else {
+					target.before(draggedEl);
+				}
+
+				const orderedIds = Array.from(list.querySelectorAll(".question-item")).map((el, i) => {
+					const numEl = el.querySelector(".question-number");
+					if (numEl) numEl.textContent = `Q${i + 1}`;
+					return Number(el.dataset.questionId);
+				});
+
+				const roundId = list.dataset.roundId;
+				await fetch(`/admin/rounds/${roundId}/reorder`, {
+					method: "POST",
+					headers: { "Content-Type": "application/json" },
+					body: JSON.stringify({ questionIds: orderedIds }),
+				});
+			});
+
+			list.addEventListener("dragend", () => {
+				if (draggedEl) draggedEl.classList.remove("dragging");
+				list.querySelectorAll(".drag-over").forEach((el) => el.classList.remove("drag-over"));
+				draggedEl = null;
+			});
+		});
+	}
+
+	// 4. SSE connection status for both /display and /play.
+	function setConnectionState(connected) {
+		const dot = document.getElementById("connection-indicator");
+		if (dot) {
+			dot.classList.toggle("connected", connected);
+		}
+		const pill = document.getElementById("play-conn-pill");
+		if (pill) {
+			pill.classList.toggle("connected", connected);
+			const textEl = pill.querySelector(".conn-pill-text");
+			if (textEl) {
+				textEl.textContent = connected
+					? (pill.dataset.connectedLabel || "Connected")
+					: (pill.dataset.reconnectingLabel || "Reconnecting...");
+			}
+		}
+	}
+
+	document.addEventListener("htmx:sseOpen", () => setConnectionState(true));
+	document.addEventListener("htmx:sseError", () => setConnectionState(false));
+
+	document.addEventListener("htmx:sseMessage", (e) => {
+		if (e.detail && e.detail.type === "chat-message") {
+			requestAnimationFrame(scheduleChatToasts);
+		}
+	});
+
+	document.addEventListener("htmx:afterSwap", (e) => {
+		initAnswerDraft(e.detail ? e.detail.target : document);
+		initQuestionDnD(e.detail ? e.detail.target : document);
+		scheduleChatToasts();
+	});
+
+	// 5. Copy team code button on /admin/teams.
+	document.addEventListener("click", async (e) => {
+		const btn = e.target.closest(".copy-code-btn");
+		if (!btn) return;
+		const code = btn.dataset.copyCode;
+		if (!code || !navigator.clipboard) return;
+		try {
+			await navigator.clipboard.writeText(code);
+			btn.classList.add("copied");
+			setTimeout(() => btn.classList.remove("copied"), 1200);
+		} catch {
+			// Ignore clipboard permission errors.
+		}
+	});
+
+	// 6. Keep play code input digits-only.
+	document.addEventListener("input", (e) => {
+		if (e.target && e.target.classList && e.target.classList.contains("code-input")) {
+			e.target.value = e.target.value.replace(/\D/g, "").slice(0, 4);
+		}
+	});
+
+	// 7. Keyboard shortcuts: Escape closes modal, Space triggers Reveal Next on scoreboard tab.
+	document.addEventListener("keydown", (e) => {
+		if (e.key === "Escape") {
+			const modal = document.getElementById("modal-root");
+			if (modal) modal.innerHTML = "";
+			return;
+		}
+		if (e.code === "Space") {
+			const tag = (e.target && e.target.tagName) || "";
+			if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || tag === "BUTTON") {
+				return;
+			}
+			const revealBtn = document.getElementById("reveal-next-btn");
+			if (revealBtn) {
+				e.preventDefault();
+				revealBtn.click();
+			}
+		}
+	});
+
+	// 8. On mobile tab resume, sync play stage only if server state actually changed.
+	document.addEventListener("visibilitychange", () => {
+		if (document.visibilityState === "visible") {
+			const stageData = document.getElementById("play-stage-data");
+			if (stageData && window.htmx) {
+				const qid = stageData.dataset.questionId || "";
+				const rid = stageData.dataset.roundId || "";
+				const locked = stageData.dataset.locked || "false";
+				window.htmx.ajax(
+					"GET",
+					`/play/sync?qid=${encodeURIComponent(qid)}&rid=${encodeURIComponent(rid)}&locked=${encodeURIComponent(locked)}`,
+					{ target: "#play-stage", swap: "innerHTML" },
+				);
+			}
+		}
+	});
+
+	document.addEventListener("DOMContentLoaded", () => {
+		initAnswerDraft(document);
+		initQuestionDnD(document);
+		scheduleChatToasts();
+	});
+})();

@@ -1,0 +1,195 @@
+{
+  "common": {
+    "loading": "Laden...",
+    "save": "Opslaan",
+    "cancel": "Annuleren",
+    "delete": "Verwijderen",
+    "edit": "Bewerken",
+    "add": "Toevoegen",
+    "refresh": "Vernieuwen",
+    "back": "Terug",
+    "connected": "Verbonden",
+    "reconnecting": "Opnieuw verbinden...",
+    "offline": "Offline",
+    "copied": "Gekopieerd",
+    "copy": "Kopieer code",
+    "points": "ptn",
+    "point": "punt",
+    "points_plural": "punten",
+    "questions": "vragen",
+    "question": "vraag"
+  },
+  "home": {
+    "title": "Pub Quiz",
+    "joinTab": "Team Joinen",
+    "createTab": "Team Maken",
+    "subtitle": "Voer je 4-cijferige teamcode in om mee te doen",
+    "createSubtitle": "Maak een nieuw team aan en deel de code met je teamgenoten",
+    "joinButton": "Deelnemen",
+    "joining": "Bezig met deelnemen...",
+    "createButton": "Team Aanmaken",
+    "creating": "Bezig met aanmaken...",
+    "teamNamePlaceholder": "Teamnaam",
+    "teamNameRequired": "Vul een teamnaam in",
+    "createFailed": "Kon team niet aanmaken. Probeer opnieuw.",
+    "invalidCode": "Ongeldige code. Probeer opnieuw.",
+    "quizStarted": "De quiz is al begonnen, je kunt geen nieuw team meer aanmaken",
+    "adminLink": "Admin login"
+  },
+  "play": {
+    "leave": "Verlaten",
+    "teamName": {
+      "edit": "Teamnaam aanpassen",
+      "placeholder": "Vul je teamnaam in",
+      "locked": "Teamnamen zijn nu vergrendeld",
+      "invalid": "Teamnaam moet tussen 1 en 50 tekens zijn"
+    },
+    "waiting": {
+      "title": "Wachten op vraag...",
+      "subtitle": "De quizmaster begint zo met de volgende vraag",
+      "roundUpNext": "Volgende ronde",
+      "editTeamName": "Je kunt je teamnaam nog aanpassen tot de quiz begint",
+      "shareCode": "Deel deze code met je teamgenoten:"
+    },
+    "question": {
+      "active": "Actief",
+      "locked": "Gesloten"
+    },
+    "answer": {
+      "title": "Jouw Antwoord",
+      "placeholder": "Typ je antwoord hier...",
+      "questionClosed": "Vraag is gesloten",
+      "noAnswer": "(geen antwoord ingediend)",
+      "submitting": "Versturen...",
+      "submitted": "Antwoord ontvangen",
+      "submittedAt": "Ontvangen om",
+      "unsavedChanges": "Niet-opgeslagen wijzigingen",
+      "draftSaved": "Concept lokaal opgeslagen",
+      "typeBelow": "Typ je antwoord hieronder",
+      "submit": "Antwoord Versturen"
+    },
+    "message": {
+      "placeholder": "Stuur een bericht naar de quizmasters...",
+      "send": "Verstuur"
+    }
+  },
+  "admin": {
+    "login": {
+      "title": "Admin Login",
+      "subtitle": "Voer het admin wachtwoord in",
+      "passwordPlaceholder": "Wachtwoord",
+      "loginButton": "Inloggen",
+      "loggingIn": "Bezig met inloggen...",
+      "invalidPassword": "Ongeldig wachtwoord",
+      "backToQuiz": "Terug naar quiz"
+    },
+    "dashboard": {
+      "title": "Quiz Admin",
+      "logout": "Uitloggen",
+      "tabs": {
+        "teams": "Teams",
+        "rounds": "Rondes & Vragen",
+        "live": "Live Quiz",
+        "scoreboard": "Scorebord"
+      }
+    },
+    "teams": {
+      "addTitle": "Team Toevoegen",
+      "teamNamePlaceholder": "Teamnaam",
+      "noTeams": "Nog geen teams. Voeg er een toe!",
+      "code": "Code",
+      "confirmDelete": "Weet je zeker dat je dit team wilt verwijderen?",
+      "connected": "Online"
+    },
+    "rounds": {
+      "addTitle": "Ronde Toevoegen",
+      "roundNamePlaceholder": "Rondenaam (bijv. Algemene Kennis)",
+      "addButton": "Ronde Toevoegen",
+      "noQuestions": "Geen vragen in deze ronde",
+      "addQuestionTitle": "Vraag Toevoegen",
+      "selectRound": "Selecteer Ronde",
+      "selectRoundPlaceholder": "-- Selecteer een ronde --",
+      "questionPlaceholder": "Vraagtekst",
+      "correctAnswerLabel": "Antwoordmodel (alleen host)",
+      "correctAnswerPlaceholder": "Optioneel referentieantwoord voor nakijken",
+      "showMediaOnPlay": "Toon afbeelding ook op telefoons van spelers",
+      "confirmDeleteRound": "Weet je zeker dat je deze ronde en alle vragen wilt verwijderen?",
+      "confirmDeleteQuestion": "Weet je zeker dat je deze vraag wilt verwijderen?",
+      "dragToReorder": "Sleep om te herschikken",
+      "editQuestion": "Vraag Bewerken",
+      "media": "Media",
+      "uploadMedia": "Upload afbeelding, video of audio",
+      "removeMedia": "Media Verwijderen",
+      "hasMedia": "Heeft media",
+      "uploading": "Uploaden...",
+      "saveChanges": "Wijzigingen Opslaan",
+      "importExportTitle": "Backup & Import",
+      "exportJson": "Exporteer JSON",
+      "importJson": "Importeer JSON",
+      "importSuccess": "Rondes geimporteerd",
+      "importError": "Ongeldig JSON-bestand"
+    },
+    "live": {
+      "quizControl": "Quiz Besturing",
+      "currentlyActive": "Momenteel Actief",
+      "showingRoundSlide": "Ronde-scherm Actief",
+      "answeredCount": "beantwoord",
+      "nextQuestion": "Volgende",
+      "showRoundSlide": "Toon Rondescherm",
+      "closeQuestion": "Vraag Sluiten",
+      "clearScreen": "Scherm Wissen",
+      "showScoreboard": "Toon Scorebord",
+      "hideScoreboard": "Verberg Scorebord",
+      "resetQuiz": "Reset Quiz",
+      "confirmReset": "Weet je zeker dat je de quiz wilt resetten? Dit wist het scherm en ontgrendelt teamnamen zodat teams hun naam weer kunnen aanpassen.",
+      "wipeData": "Wis Antwoorden & Chat",
+      "confirmWipe": "Weet je zeker dat je ALLE antwoorden en chatberichten wilt verwijderen? Teams, rondes en vragen blijven behouden.",
+      "noActiveQuestion": "Er is geen vraag actief. Start hieronder een vraag of rondescherm.",
+      "selectQuestion": "Vragen & Rondes",
+      "start": "Start",
+      "inspect": "Nakijken",
+      "viewingAnswersFor": "Antwoorden voor:",
+      "selectToInspect": "Klik op Nakijken bij een vraag om antwoorden te bekijken en te beoordelen.",
+      "answerKey": "Antwoordmodel",
+      "answers": "Antwoorden",
+      "noTeamsYet": "Nog geen teams",
+      "waiting": "(wachten...)",
+      "empty": "(leeg)",
+      "correct": "Correct",
+      "wrong": "Fout",
+      "chatTitle": "Live Chat",
+      "chatEmpty": "Nog geen berichten",
+      "chatVisibleOnDisplay": "Chat op Display: Aan",
+      "chatHiddenOnDisplay": "Chat op Display: Uit"
+    },
+    "scoreboard": {
+      "title": "Scorebord",
+      "noScores": "Nog geen scores",
+      "openExternal": "Open Display",
+      "spaceHint": "Tip: druk op Spatie om de volgende plek te onthullen"
+    },
+    "status": {
+      "pending": "wachtend",
+      "active": "actief",
+      "closed": "gesloten"
+    }
+  },
+  "scoreboard": {
+    "title": "Scorebord",
+    "noScores": "Nog geen scores",
+    "startReveal": "Start Onthulling",
+    "revealNext": "Volgende Onthullen",
+    "remaining": "over",
+    "autoReveal": "Auto Onthullen",
+    "pauseAuto": "Pauzeer Auto",
+    "revealAll": "Alles Tonen",
+    "reset": "Reset"
+  },
+  "display": {
+    "title": "Quiz Display",
+    "waitingForQuestion": "Wachten op de volgende vraag...",
+    "roundPrefix": "Ronde",
+    "active": "ACTIEF",
+    "closed": "GESLOTEN"
+  }
+}

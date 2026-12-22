@@ -1,15 +1,33 @@
 # Pubquiz
 
-A simple pub quiz app built with Svelte.
+A live pub quiz web app built with Go + HTMX. This was built for hosting a live quiz alongside a Zoom call. You could probably achieve the same thing live with a big screen. 
 
-We hosted this app using a simple docker instance and a zoom meet. The host would share their screen, and players could connect via their Team code and fill in answers, send chats to the host, et cetera.
+The concept is kind of similar to kahoot / Jackbox. The host shares `/display` on screen, controls questions and grading from `/admin`, and teams join via a 4-digit code on `/play` to submit answers and send chat messages.
 
-## Disclaimer
+## Running locally
 
-This project was mostly written using Claude and some prompts. They filled the needs I had (see the progression of @TODO.md and @NOTES.md), so it might not be useful for you.
+```bash
+# Development with live reload (requires Go, templ, air)
+make dev
 
-## Maintaining
+# Or generate templates and run directly
+templ generate
+ADMIN_PASSWORD=secret go run ./cmd/server
+```
 
-There's a high chance I will pick up this project near December for the next pub quiz, but I will most likely not work on this anytime soon. 
+## Docker
 
-If you are enough of an odd-ball that you want to use this and you're missing a feature, feel free to make an Issue. 
+```bash
+docker build -t pubquiz .
+docker run -p 3000:3000 -e ADMIN_PASSWORD=secret -v $(pwd)/data:/data pubquiz
+```
+
+## Environment variables
+
+| Variable | Default | Description |
+|---|---|---|
+| `PORT` | `3000` | HTTP listen port |
+| `ADMIN_PASSWORD` | `admin` | Password for `/admin/login` |
+| `DB_PATH` | `./data/quiz.db` | SQLite database path (`/data/quiz.db` in Docker) |
+| `UPLOAD_DIR` | `<db dir>/uploads` | Directory for uploaded question media |
+| `SESSION_SECRET` | auto-generated | HMAC key for signed session cookies (persisted next to DB if unset) |

@@ -1,0 +1,35 @@
+package templates
+
+templ AdminLoginPage(errMsg string) {
+	@Layout(t(ctx, "admin.login.title") + " - " + t(ctx, "home.title")) {
+		<div class="full-height">
+			<div class="card" style="max-width: 400px; width: 100%;">
+				<div class="flex justify-between items-center mb-2">
+					<h1 style="margin-bottom: 0;">{ t(ctx, "admin.login.title") }</h1>
+					@LanguageSwitcher()
+				</div>
+				<p class="text-center text-muted mb-2">{ t(ctx, "admin.login.subtitle") }</p>
+				<form method="POST" action="/admin/login">
+					<div class="input-group">
+						<input
+							type="password"
+							name="password"
+							placeholder={ t(ctx, "admin.login.passwordPlaceholder") }
+							required
+							autofocus
+						/>
+					</div>
+					if errMsg != "" {
+						<p class="text-error text-center mb-2">{ errMsg }</p>
+					}
+					<button type="submit" style="width: 100%;">
+						{ t(ctx, "admin.login.loginButton") }
+					</button>
+				</form>
+				<p class="text-center text-muted mt-2" style="font-size: 0.875rem;">
+					<a href="/" style="color: var(--text-muted);">{ t(ctx, "admin.login.backToQuiz") }</a>
+				</p>
+			</div>
+		</div>
+	}
+}

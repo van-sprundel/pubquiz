@@ -1,25 +1,30 @@
-# Use the official Bun image
-FROM oven/bun:1-slim AS base
+FROM golang:alpine AS builder
 
-# Set working directory
-WORKDIR /usr/src/app
-RUN mkdir -p /usr/src/app/data && chown -R bun:bun /usr/src/app/data
+WORKDIR /src
 
-# Install dependencies
-COPY package.json bun.lockb* ./
-RUN bun install --frozen-lockfile
+COPY go.mod go.sum ./
+RUN go mod download
+RUN go install github.com/a-h/templ/cmd/templ@v0.3.1118
 
-# Copy the rest of the application source
 COPY . .
+RUN templ generate && CGO_ENABLED=0 GOOS=linux go build -trimpath -ldflags="-s -w" -o /out/pubquiz ./cmd/server
 
-# Build the SvelteKit app
-RUN bun run build
+FROM alpine:3.21
 
-# Expose the port the app runs on
+RUN apk add --no-cache ca-certificates tzdata \
+	&& adduser -D -H -u 10001 pubquiz \
+	&& mkdir -p /data/uploads \
+	&& chown -R pubquiz:pubquiz /data
+
+WORKDIR /app
+COPY --from=builder /out/pubquiz /app/pubquiz
+
+USER pubquiz
+
+ENV PORT=3000 \
+	DB_PATH=/data/quiz.db \
+	UPLOAD_DIR=/data/uploads
+
 EXPOSE 3000
 
-# Set body size limit for file uploads (50MB)
-ENV BODY_SIZE_LIMIT=52428800
-
-# Set the entrypoint to run the production server
-CMD ["bun", "run", "start"]
+ENTRYPOINT ["/app/pubquiz"]

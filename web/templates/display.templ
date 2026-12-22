@@ -1,0 +1,161 @@
+package templates
+
+import (
+	"fmt"
+	"pubquiz/internal/db"
+)
+
+templ DisplayPage(state db.QuizState, activeQ *db.ActiveQuestionView, activeRound *db.RoundView, scoreboard []db.ScoreboardEntry) {
+	@Layout(t(ctx, "display.title") + " - " + t(ctx, "home.title")) {
+		<div class="display-page" hx-ext="sse" sse-connect="/events/display">
+			<div id="display-main" class="display-main" sse-swap="display-stage" hx-swap="innerHTML">
+				@DisplayMain(state, activeQ, activeRound, scoreboard)
+			</div>
+			<!-- Hidden SSE sinks for targeted OOB updates -->
+			<div style="display:none;" sse-swap="question-status" hx-swap="innerHTML"></div>
+			<div style="display:none;" sse-swap="scoreboard-reveal" hx-swap="innerHTML"></div>
+			<div style="display:none;" sse-swap="chat-control" hx-swap="innerHTML"></div>
+			<div id="connection-indicator" class="connection-indicator" aria-label="SSE connection">●</div>
+			@DisplayChatVisibility(state.ChatVisible, false)
+			<div
+				id="display-chat-toasts"
+				class="chat-toast-stack"
+				sse-swap="chat-message"
+				hx-swap="beforeend"
+			></div>
+		</div>
+	}
+}
+
+templ DisplayMain(state db.QuizState, activeQ *db.ActiveQuestionView, activeRound *db.RoundView, scoreboard []db.ScoreboardEntry) {
+	if state.ScoreboardVisible {
+		<div class="scoreboard-display">
+			<h1 class="scoreboard-title">{ t(ctx, "scoreboard.title") }</h1>
+			<div id="scoreboard-list" class="scoreboard-list">
+				if len(scoreboard) == 0 {
+					<p class="no-scores">{ t(ctx, "scoreboard.noScores") }</p>
+				} else {
+					for i, entry := range scoreboard {
+						@DisplayScoreboardRow(i, len(scoreboard), entry, isScoreRevealed(i, len(scoreboard), state.ScoreboardRevealedCount), false)
+					}
+				}
+			</div>
+		</div>
+	} else if activeQ != nil {
+		<div class="question-display-full">
+			<div class="question-header">
+				<span class="round-info">{ activeQ.RoundName }</span>
+				<span class="question-number tabular">Q{ fmt.Sprint(activeQ.QuestionNumber) }</span>
+				@DisplayQuestionStatus(activeQ.Status == "closed", false)
+			</div>
+			<div class="question-content">
+				<h2 class="question-text">{ activeQ.Text }</h2>
+				if activeQ.MediaURL != "" {
+					<div class="media-display">
+						if activeQ.MediaType == "image" {
+							<img src={ activeQ.MediaURL } alt="Question media"/>
+						} else if activeQ.MediaType == "video" {
+							<video src={ activeQ.MediaURL } controls autoplay></video>
+						} else if activeQ.MediaType == "audio" {
+							<div class="audio-container">
+								<div class="audio-icon">
+									@IconAudio("56")
+								</div>
+								<audio src={ activeQ.MediaURL } controls autoplay></audio>
+							</div>
+						}
+					</div>
+				}
+			</div>
+			<div class="question-footer">
+				<span class="points-badge tabular">
+					{ fmtPoints(activeQ.MaxPoints) } { pointsWord(ctx, activeQ.MaxPoints) }
+				</span>
+			</div>
+		</div>
+	} else if activeRound != nil {
+		<div class="round-splash-display">
+			<span class="round-splash-kicker tabular">
+				{ t(ctx, "display.roundPrefix") } { fmt.Sprint(activeRound.RoundNumber) }
+			</span>
+			<h1 class="round-splash-title">{ activeRound.Name }</h1>
+			<p class="round-splash-meta tabular">
+				{ fmt.Sprint(activeRound.QuestionCount) } { questionsWord(ctx, activeRound.QuestionCount) }
+			</p>
+		</div>
+	} else {
+		<div class="waiting-display">
+			<div class="waiting-emblem">
+				@IconTrophy("64")
+			</div>
+			<div class="logo-area">
+				<h1>{ t(ctx, "home.title") }</h1>
+			</div>
+			<p class="waiting-text">{ t(ctx, "display.waitingForQuestion") }</p>
+		</div>
+	}
+}
+
+templ DisplayQuestionStatus(locked bool, oob bool) {
+	<span
+		id="display-question-status"
+		if oob {
+			hx-swap-oob="outerHTML"
+		}
+		class={ "status-badge", templ.KV("locked", locked), templ.KV("active", !locked) }
+	>
+		if locked {
+			{ t(ctx, "display.closed") }
+		} else {
+			{ t(ctx, "display.active") }
+		}
+	</span>
+}
+
+templ DisplayScoreboardRow(index int, total int, entry db.ScoreboardEntry, revealed bool, oob bool) {
+	<div
+		id={ scoreRowID(entry.TeamID) }
+		if oob {
+			hx-swap-oob="outerHTML"
+		}
+		class={ "scoreboard-entry", rankClass(index), templ.KV("revealed", revealed), templ.KV("hidden", !revealed) }
+	>
+		<span class="rank tabular">#{ fmt.Sprint(index + 1) }</span>
+		<span class="team-name">{ entry.TeamName }</span>
+		<span class="points tabular">{ fmtPoints(entry.TotalPoints) }</span>
+	</div>
+}
+
+templ DisplayScoreboardRevealRows(entries []db.ScoreboardEntry, indices []int, revealed bool) {
+	for _, idx := range indices {
+		if idx >= 0 && idx < len(entries) {
+			@DisplayScoreboardRow(idx, len(entries), entries[idx], revealed, true)
+		}
+	}
+}
+
+templ DisplayChatToast(msg db.ChatMessage) {
+	<div id={ displayMsgID(msg.ID) } class="chat-toast" data-auto-dismiss="10000">
+		<strong>{ msg.TeamName }</strong>
+		<span>{ msg.Text }</span>
+	</div>
+}
+
+templ DisplayChatMessageDeleted(msgID int64) {
+	<div id={ displayMsgID(msgID) } hx-swap-oob="delete"></div>
+}
+
+templ DisplayChatCleared() {
+	<div id="display-chat-toasts" hx-swap-oob="innerHTML"></div>
+}
+
+templ DisplayChatVisibility(visible bool, oob bool) {
+	<span
+		id="display-chat-state"
+		style="display:none;"
+		data-chat-visible={ fmt.Sprint(visible) }
+		if oob {
+			hx-swap-oob="outerHTML"
+		}
+	></span>
+}

@@ -1,0 +1,40 @@
+package templates
+
+templ Layout(title string) {
+	<!DOCTYPE html>
+	<html lang={ currentLocale(ctx) }>
+		<head>
+			<meta charset="utf-8"/>
+			<meta name="viewport" content="width=device-width, initial-scale=1"/>
+			<link rel="icon" href="/static/favicon.png"/>
+			<title>{ title }</title>
+			<link rel="stylesheet" href="/static/app.css"/>
+			<script src="/static/htmx.min.js" defer></script>
+			<script src="/static/sse.js" defer></script>
+			<script src="/static/app.js" defer></script>
+		</head>
+		<body>
+			{ children... }
+		</body>
+	</html>
+}
+
+templ LanguageSwitcher() {
+	<div class="language-switcher">
+		for _, loc := range []string{"nl", "en"} {
+			<form method="POST" action="/lang" style="display:inline;">
+				<input type="hidden" name="lang" value={ loc }/>
+				<button
+					type="submit"
+					class={ "lang-btn", templ.KV("active", currentLocale(ctx) == loc) }
+				>
+					if loc == "nl" {
+						NL
+					} else {
+						EN
+					}
+				</button>
+			</form>
+		}
+	</div>
+}

@@ -1,7 +1,9 @@
-node_modules
-.svelte-kit
-build
+bin/
+tmp/
 .env
 data/
 *.db
+*.db-wal
+*.db-shm
+*_templ.go
 .DS_Store
