@@ -14,7 +14,7 @@ import (
 	"pubquiz/web/templates"
 )
 
-func (h *Handler) loadLiveData(viewedQID *int64, viewMode string) (templates.AdminLiveViewData, error) {
+func (h *Handler) loadLiveData(viewedQID *int64, viewMode string, activePanel string) (templates.AdminLiveViewData, error) {
 	state, err := h.store.GetQuizState()
 	if err != nil {
 		return templates.AdminLiveViewData{}, err
@@ -27,11 +27,15 @@ func (h *Handler) loadLiveData(viewedQID *int64, viewMode string) (templates.Adm
 	if viewMode != "teams" {
 		viewMode = "grouped"
 	}
+	if activePanel != "teams" && activePanel != "chat" {
+		activePanel = "standings"
+	}
 
 	var data templates.AdminLiveViewData
 	data.State = state
 	data.Rounds = rounds
 	data.ViewMode = viewMode
+	data.ActivePanel = activePanel
 	data.TypeSafeConfigured = h.effectiveTypeSafeConfig().APIKey != ""
 
 	if state.ActiveQuestionID != nil {
@@ -50,6 +54,32 @@ func (h *Handler) loadLiveData(viewedQID *int64, viewMode string) (templates.Adm
 		data.ViewedQ, _ = h.store.GetQuestionView(*viewedQID)
 	} else if data.ActiveQ != nil {
 		data.ViewedQ = data.ActiveQ
+	} else if data.ActiveRound != nil {
+		data.SelectedRoundID = data.ActiveRound.ID
+	} else if data.ProgressRound != nil {
+		data.SelectedRoundID = data.ProgressRound.ID
+	} else if data.NextQ != nil {
+		data.ViewedQ = data.NextQ
+	}
+
+	if data.ViewedQ == nil && data.SelectedRoundID > 0 {
+		for _, rd := range rounds {
+			if rd.ID == data.SelectedRoundID && len(rd.Questions) > 0 {
+				data.ViewedQ, _ = h.store.GetQuestionView(rd.Questions[0].ID)
+				break
+			}
+		}
+	}
+
+	if data.SelectedRoundID == 0 {
+		switch {
+		case data.ViewedQ != nil:
+			data.SelectedRoundID = data.ViewedQ.RoundID
+		case data.ActiveQ != nil:
+			data.SelectedRoundID = data.ActiveQ.RoundID
+		case len(rounds) > 0:
+			data.SelectedRoundID = rounds[0].ID
+		}
 	}
 
 	if data.ViewedQ != nil {
@@ -60,12 +90,15 @@ func (h *Handler) loadLiveData(viewedQID *int64, viewMode string) (templates.Adm
 		data.Groups, data.Waiting = grading.GroupAnswers(data.Answers)
 	}
 
+	teams, _ := h.store.GetTeams()
+	data.Teams = teams
+	data.ConnectedTeams = h.hub.ConnectedTeamIDs()
+	data.TotalTeams = len(teams)
 	if data.ActiveQ != nil {
 		data.SubmittedCount, data.TotalTeams, _ = h.store.CountSubmittedAnswers(data.ActiveQ.ID)
-	} else {
-		data.TotalTeams = h.teamCount()
 	}
 
+	data.Scoreboard, _ = h.store.GetScoreboard()
 	data.Messages, _ = h.store.GetRecentMessages(50)
 	return data, nil
 }
@@ -78,8 +111,9 @@ func (h *Handler) adminLivePage(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	viewMode := r.URL.Query().Get("view")
+	panel := r.URL.Query().Get("panel")
 
-	data, err := h.loadLiveData(viewedID, viewMode)
+	data, err := h.loadLiveData(viewedID, viewMode, panel)
 	if err != nil {
 		http.Error(w, "failed to load live data", http.StatusInternalServerError)
 		return
@@ -87,8 +121,17 @@ func (h *Handler) adminLivePage(w http.ResponseWriter, r *http.Request) {
 	render(w, r, http.StatusOK, templates.AdminLivePage(data))
 }
 
+func (h *Handler) adminLiveStage(w http.ResponseWriter, r *http.Request) {
+	data, err := h.loadLiveData(nil, "", "")
+	if err != nil {
+		http.Error(w, "failed to load stage data", http.StatusInternalServerError)
+		return
+	}
+	render(w, r, http.StatusOK, templates.AdminLiveStageBar(data))
+}
+
 func (h *Handler) renderLiveContent(w http.ResponseWriter, r *http.Request, viewedID *int64) {
-	data, err := h.loadLiveData(viewedID, r.URL.Query().Get("view"))
+	data, err := h.loadLiveData(viewedID, r.URL.Query().Get("view"), "")
 	if err != nil {
 		http.Error(w, "failed to load live data", http.StatusInternalServerError)
 		return
@@ -110,9 +153,12 @@ func (h *Handler) renderAnswersSection(w http.ResponseWriter, r *http.Request, q
 		http.Error(w, "failed to load answers", http.StatusInternalServerError)
 		return
 	}
+	state, _ := h.store.GetQuizState()
+	isActive := state.ActiveQuestionID != nil && *state.ActiveQuestionID == qID && !state.ScoreboardVisible
 	groups, waiting := grading.GroupAnswers(answers)
 	render(w, r, http.StatusOK, templates.AdminAnswersSection(templates.AdminAnswersSectionData{
 		ViewedQ:            viewedQ,
+		IsActive:           isActive,
 		Answers:            answers,
 		Groups:             groups,
 		Waiting:            waiting,
@@ -159,6 +205,7 @@ func (h *Handler) adminStartQuestion(w http.ResponseWriter, r *http.Request) {
 
 	h.broadcastPlayStage(true)
 	h.broadcastDisplayStage()
+	h.hub.Broadcast(hub.TopicAdmin, hub.Event{Name: "scoreboard-updated", Data: "started"})
 	h.renderLiveContent(w, r, &id)
 }
 
@@ -192,6 +239,7 @@ func (h *Handler) adminShowRoundSlide(w http.ResponseWriter, r *http.Request) {
 	}
 	h.broadcastPlayStage(false)
 	h.broadcastDisplayStage()
+	h.hub.Broadcast(hub.TopicAdmin, hub.Event{Name: "scoreboard-updated", Data: "round"})
 	h.renderLiveContent(w, r, nil)
 }
 
@@ -207,6 +255,7 @@ func (h *Handler) adminShowRoundProgress(w http.ResponseWriter, r *http.Request)
 	}
 	h.broadcastPlayStage(false)
 	h.broadcastDisplayStage()
+	h.hub.Broadcast(hub.TopicAdmin, hub.Event{Name: "scoreboard-updated", Data: "progress"})
 	h.renderLiveContent(w, r, nil)
 }
 
@@ -217,6 +266,7 @@ func (h *Handler) adminClearScreen(w http.ResponseWriter, r *http.Request) {
 	}
 	h.broadcastPlayStage(false)
 	h.broadcastDisplayStage()
+	h.hub.Broadcast(hub.TopicAdmin, hub.Event{Name: "scoreboard-updated", Data: "cleared"})
 	h.renderLiveContent(w, r, nil)
 }
 
@@ -227,6 +277,12 @@ func (h *Handler) adminResetQuiz(w http.ResponseWriter, r *http.Request) {
 	}
 	h.broadcastPlayStage(true)
 	h.broadcastDisplayStage()
+	h.hub.Broadcast(hub.TopicAdmin, hub.Event{Name: "scoreboard-updated", Data: "reset"})
+	if r.URL.Query().Get("from") == "settings" {
+		data := h.loadSettingsViewData(r, "quiz_reset", false)
+		render(w, r, http.StatusOK, templates.AdminSettingsContent(data))
+		return
+	}
 	h.renderLiveContent(w, r, nil)
 }
 
@@ -241,6 +297,12 @@ func (h *Handler) adminWipeData(w http.ResponseWriter, r *http.Request) {
 		return renderString(loc, templates.DisplayChatCleared())
 	})
 	h.hub.Broadcast(hub.TopicAdmin, hub.Event{Name: "chat-updated", Data: "wiped"})
+	h.hub.Broadcast(hub.TopicAdmin, hub.Event{Name: "scores-updated", Data: "wiped"})
+	if r.URL.Query().Get("from") == "settings" {
+		data := h.loadSettingsViewData(r, "data_wiped", false)
+		render(w, r, http.StatusOK, templates.AdminSettingsContent(data))
+		return
+	}
 	h.renderLiveContent(w, r, nil)
 }
 
@@ -255,6 +317,7 @@ func (h *Handler) adminLiveToggleScoreboard(w http.ResponseWriter, r *http.Reque
 		return
 	}
 	h.broadcastDisplayStage()
+	h.hub.Broadcast(hub.TopicAdmin, hub.Event{Name: "scoreboard-updated", Data: "toggled"})
 	h.renderLiveContent(w, r, state.ActiveQuestionID)
 }
 
@@ -281,6 +344,7 @@ func (h *Handler) adminGradeAnswer(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	h.hub.Broadcast(hub.TopicAdmin, hub.Event{Name: "scores-updated", Data: strconv.FormatInt(qID, 10)})
 	if state, err := h.store.GetQuizState(); err == nil && (state.ScoreboardVisible || state.ProgressRoundID != nil) {
 		h.broadcastDisplayStage()
 	}
@@ -342,6 +406,7 @@ func (h *Handler) adminGradeGroup(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	h.hub.Broadcast(hub.TopicAdmin, hub.Event{Name: "scores-updated", Data: strconv.FormatInt(qID, 10)})
 	if state, err := h.store.GetQuizState(); err == nil && (state.ScoreboardVisible || state.ProgressRoundID != nil) {
 		h.broadcastDisplayStage()
 	}
@@ -379,6 +444,7 @@ func (h *Handler) adminAcceptAnswer(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
+	h.hub.Broadcast(hub.TopicAdmin, hub.Event{Name: "scores-updated", Data: strconv.FormatInt(qID, 10)})
 	if state, err := h.store.GetQuizState(); err == nil && (state.ScoreboardVisible || state.ProgressRoundID != nil) {
 		h.broadcastDisplayStage()
 	}
@@ -451,6 +517,7 @@ func (h *Handler) adminAICheckQuestion(w http.ResponseWriter, r *http.Request) {
 		evaluated++
 	}
 
+	h.hub.Broadcast(hub.TopicAdmin, hub.Event{Name: "scores-updated", Data: strconv.FormatInt(qID, 10)})
 	if state, err := h.store.GetQuizState(); err == nil && (state.ScoreboardVisible || state.ProgressRoundID != nil) {
 		h.broadcastDisplayStage()
 	}
@@ -508,6 +575,7 @@ func (h *Handler) evaluateSubmittedAnswer(q db.Question, answerID int64, submitt
 		}
 		h.hub.Broadcast(hub.TopicAdmin, hub.Event{Name: "answers-updated", Data: strconv.FormatInt(q.ID, 10)})
 		if autoGrade != "" {
+			h.hub.Broadcast(hub.TopicAdmin, hub.Event{Name: "scores-updated", Data: strconv.FormatInt(q.ID, 10)})
 			if state, err := h.store.GetQuizState(); err == nil && (state.ScoreboardVisible || state.ProgressRoundID != nil) {
 				h.broadcastDisplayStage()
 			}
@@ -528,7 +596,7 @@ func (h *Handler) adminLiveChat(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "failed to load messages", http.StatusInternalServerError)
 		return
 	}
-	render(w, r, http.StatusOK, templates.AdminChatModerationCard(state.ChatVisible, messages))
+	render(w, r, http.StatusOK, templates.AdminChatModerationCard(state.ChatVisible, messages, true))
 }
 
 func (h *Handler) adminToggleChatVisible(w http.ResponseWriter, r *http.Request) {
@@ -567,17 +635,7 @@ func (h *Handler) adminDeleteChatMessage(w http.ResponseWriter, r *http.Request)
 // --- Admin Scoreboard & Reveal ---
 
 func (h *Handler) adminScoreboardPage(w http.ResponseWriter, r *http.Request) {
-	state, err := h.store.GetQuizState()
-	if err != nil {
-		http.Error(w, "failed to load state", http.StatusInternalServerError)
-		return
-	}
-	entries, err := h.store.GetScoreboard()
-	if err != nil {
-		http.Error(w, "failed to load scoreboard", http.StatusInternalServerError)
-		return
-	}
-	render(w, r, http.StatusOK, templates.AdminScoreboardPage(state, entries, len(entries)))
+	http.Redirect(w, r, "/admin/live?panel=standings", http.StatusSeeOther)
 }
 
 func (h *Handler) adminScoreboardPartial(w http.ResponseWriter, r *http.Request) {
@@ -589,6 +647,10 @@ func (h *Handler) adminScoreboardPartial(w http.ResponseWriter, r *http.Request)
 	entries, err := h.store.GetScoreboard()
 	if err != nil {
 		http.Error(w, "failed to load scoreboard", http.StatusInternalServerError)
+		return
+	}
+	if r.URL.Query().Get("from") == "stage" {
+		render(w, r, http.StatusOK, templates.AdminStageRevealStrip(state, len(entries)))
 		return
 	}
 	render(w, r, http.StatusOK, templates.AdminScoreboardContent(state, entries))
@@ -605,6 +667,7 @@ func (h *Handler) adminScoreboardToggle(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	h.broadcastDisplayStage()
+	h.hub.Broadcast(hub.TopicAdmin, hub.Event{Name: "scoreboard-toggled", Data: "toggled"})
 	h.adminScoreboardPartial(w, r)
 }
 
@@ -631,6 +694,7 @@ func (h *Handler) adminRevealNext(w http.ResponseWriter, r *http.Request) {
 			h.broadcastDisplayScoreboardRows(entries, []int{revealIdx}, true)
 		}
 	}
+	h.hub.Broadcast(hub.TopicAdmin, hub.Event{Name: "scoreboard-updated", Data: "reveal"})
 	h.adminScoreboardPartial(w, r)
 }
 
@@ -662,6 +726,7 @@ func (h *Handler) adminRevealAll(w http.ResponseWriter, r *http.Request) {
 		}
 		h.broadcastDisplayScoreboardRows(entries, toReveal, true)
 	}
+	h.hub.Broadcast(hub.TopicAdmin, hub.Event{Name: "scoreboard-updated", Data: "reveal"})
 	h.adminScoreboardPartial(w, r)
 }
 
@@ -689,5 +754,6 @@ func (h *Handler) adminRevealReset(w http.ResponseWriter, r *http.Request) {
 		}
 		h.broadcastDisplayScoreboardRows(entries, indices, false)
 	}
+	h.hub.Broadcast(hub.TopicAdmin, hub.Event{Name: "scoreboard-updated", Data: "reveal"})
 	h.adminScoreboardPartial(w, r)
 }

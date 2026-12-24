@@ -10,7 +10,7 @@ import (
 
 func (h *Handler) adminLoginPage(w http.ResponseWriter, r *http.Request) {
 	if h.auth.IsAdmin(r) {
-		http.Redirect(w, r, "/admin/teams", http.StatusSeeOther)
+		http.Redirect(w, r, "/admin/live", http.StatusSeeOther)
 		return
 	}
 	render(w, r, http.StatusOK, templates.AdminLoginPage(""))
@@ -23,7 +23,7 @@ func (h *Handler) adminLoginPost(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	h.auth.SetAdminCookie(w)
-	http.Redirect(w, r, "/admin/teams", http.StatusSeeOther)
+	http.Redirect(w, r, "/admin/live", http.StatusSeeOther)
 }
 
 func (h *Handler) adminLogout(w http.ResponseWriter, r *http.Request) {

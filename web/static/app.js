@@ -212,7 +212,7 @@
 		}
 	});
 
-	// 7. Keyboard shortcuts: Escape closes modal, Space triggers Reveal Next on scoreboard tab.
+	// 7. Keyboard shortcuts: Escape closes modal, Space triggers Reveal Next on scoreboard.
 	document.addEventListener("keydown", (e) => {
 		if (e.key === "Escape") {
 			const modal = document.getElementById("modal-root");
@@ -224,10 +224,87 @@
 			if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || tag === "BUTTON") {
 				return;
 			}
-			const revealBtn = document.getElementById("reveal-next-btn");
+			let revealBtn = document.querySelector('[data-reveal-next="stage"]');
+			if (!revealBtn) {
+				const standingsPanel = document.querySelector('[data-sidebar-panel="standings"].is-open');
+				if (standingsPanel) {
+					revealBtn = standingsPanel.querySelector('[data-reveal-next="sidebar"]');
+				}
+			}
 			if (revealBtn) {
 				e.preventDefault();
 				revealBtn.click();
+			}
+		}
+	});
+
+	// 7b. Host Dashboard interactive tabs (sidebar switcher, round tabs, question pill selection).
+	function setSidebarPanel(panelName, persist) {
+		const sidebar = document.getElementById("host-sidebar");
+		if (!sidebar) return;
+		if (!panelName) panelName = "standings";
+		sidebar.querySelectorAll("[data-sidebar-tab]").forEach((btn) => {
+			btn.classList.toggle("active", btn.dataset.sidebarTab === panelName);
+		});
+		sidebar.querySelectorAll("[data-sidebar-panel]").forEach((panel) => {
+			panel.classList.toggle("is-open", panel.dataset.sidebarPanel === panelName);
+		});
+		if (persist) {
+			try {
+				sessionStorage.setItem("admin_sidebar_panel", panelName);
+			} catch {
+				// Ignore storage errors.
+			}
+		}
+	}
+
+	function initHostDashboard() {
+		const sidebar = document.getElementById("host-sidebar");
+		if (!sidebar) return;
+		const params = new URLSearchParams(window.location.search);
+		if (params.has("panel")) {
+			setSidebarPanel(sidebar.dataset.initialPanel || "standings", true);
+			return;
+		}
+		try {
+			const saved = sessionStorage.getItem("admin_sidebar_panel");
+			if (saved === "standings" || saved === "teams" || saved === "chat") {
+				setSidebarPanel(saved, false);
+			}
+		} catch {
+			// Ignore storage errors.
+		}
+	}
+
+	document.addEventListener("click", (e) => {
+		const sideTab = e.target.closest("[data-sidebar-tab]");
+		if (sideTab) {
+			setSidebarPanel(sideTab.dataset.sidebarTab, true);
+			return;
+		}
+		const roundTab = e.target.closest("[data-round-tab]");
+		if (roundTab) {
+			const roundId = roundTab.dataset.roundTab;
+			const picker = roundTab.closest(".host-picker-card");
+			if (picker) {
+				picker.querySelectorAll("[data-round-tab]").forEach((btn) => {
+					const active = btn.dataset.roundTab === roundId;
+					btn.classList.toggle("is-selected", active);
+					btn.setAttribute("aria-selected", active ? "true" : "false");
+				});
+				picker.querySelectorAll("[data-round-panel]").forEach((panel) => {
+					panel.classList.toggle("is-open", panel.dataset.roundPanel === roundId);
+				});
+			}
+			return;
+		}
+		const qPill = e.target.closest("[data-q-pill]");
+		if (qPill) {
+			const picker = qPill.closest(".host-picker-card");
+			if (picker) {
+				picker.querySelectorAll("[data-q-pill]").forEach((btn) => {
+					btn.classList.toggle("is-viewing", btn === qPill);
+				});
 			}
 		}
 	});
@@ -482,5 +559,6 @@
 		initAnswerDraft(document);
 		initQuestionDnD(document);
 		scheduleChatToasts();
+		initHostDashboard();
 	});
 })();

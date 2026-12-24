@@ -101,6 +101,11 @@
         "live": "Live Quiz",
         "scoreboard": "Scoreboard",
         "settings": "Settings & API"
+      },
+      "nav": {
+        "live": "Live",
+        "questions": "Questions",
+        "settings": "Settings"
       }
     },
     "teams": {
@@ -188,7 +193,19 @@
       "chatTitle": "Live Chat",
       "chatEmpty": "No messages yet",
       "chatVisibleOnDisplay": "Chat on Display: On",
-      "chatHiddenOnDisplay": "Chat on Display: Off"
+      "chatHiddenOnDisplay": "Chat on Display: Off",
+      "standby": "Standby",
+      "scoreboardLive": "Scoreboard live",
+      "revealedCount": "revealed",
+      "startOnDisplay": "Show on Display",
+      "nowShowing": "On Display",
+      "sidebarStandings": "Standings",
+      "sidebarTeams": "Teams",
+      "sidebarChat": "Chat",
+      "noRoundsYet": "No rounds yet. Add rounds and questions in Questions first.",
+      "goToEditor": "Open Questions",
+      "chatOn": "On Display",
+      "chatOff": "Hidden"
     },
     "scoreboard": {
       "title": "Scoreboard",
@@ -221,7 +238,11 @@
       "rotateToken": "Rotate Token",
       "revokeToken": "Revoke Token",
       "claudePromptLabel": "API instructions to paste into Claude",
-      "copyInstructions": "Copy instructions"
+      "copyInstructions": "Copy instructions",
+      "dangerTitle": "Quiz Maintenance",
+      "dangerDescription": "Use these actions between quizzes. Reset clears the display and unlocks team names; Wipe deletes all submitted answers and chat messages.",
+      "quizReset": "Quiz reset. Screen cleared and team names unlocked.",
+      "dataWiped": "All answers and chat messages wiped."
     },
     "status": {
       "pending": "pending",

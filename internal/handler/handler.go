@@ -91,10 +91,10 @@ func (h *Handler) Routes() http.Handler {
 	mux.HandleFunc("POST /admin/login", h.adminLoginPost)
 	mux.HandleFunc("POST /admin/logout", h.adminLogout)
 	mux.HandleFunc("GET /admin", h.auth.RequireAdmin(func(w http.ResponseWriter, r *http.Request) {
-		http.Redirect(w, r, "/admin/teams", http.StatusSeeOther)
+		http.Redirect(w, r, "/admin/live", http.StatusSeeOther)
 	}))
 	mux.HandleFunc("GET /admin/", h.auth.RequireAdmin(func(w http.ResponseWriter, r *http.Request) {
-		http.Redirect(w, r, "/admin/teams", http.StatusSeeOther)
+		http.Redirect(w, r, "/admin/live", http.StatusSeeOther)
 	}))
 	mux.HandleFunc("GET /events/admin", h.auth.RequireAdmin(h.adminEvents))
 
@@ -123,6 +123,7 @@ func (h *Handler) Routes() http.Handler {
 
 	// Admin live controls & chat moderation
 	mux.HandleFunc("GET /admin/live", h.auth.RequireAdmin(h.adminLivePage))
+	mux.HandleFunc("GET /admin/live/stage", h.auth.RequireAdmin(h.adminLiveStage))
 	mux.HandleFunc("GET /admin/live/answers", h.auth.RequireAdmin(h.adminLiveAnswers))
 	mux.HandleFunc("GET /admin/live/counter", h.auth.RequireAdmin(h.adminLiveCounter))
 	mux.HandleFunc("POST /admin/live/start/{id}", h.auth.RequireAdmin(h.adminStartQuestion))

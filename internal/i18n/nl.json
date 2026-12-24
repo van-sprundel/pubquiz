@@ -101,6 +101,11 @@
         "live": "Live Quiz",
         "scoreboard": "Scorebord",
         "settings": "Instellingen & API"
+      },
+      "nav": {
+        "live": "Live",
+        "questions": "Vragen",
+        "settings": "Instellingen"
       }
     },
     "teams": {
@@ -188,7 +193,19 @@
       "chatTitle": "Live Chat",
       "chatEmpty": "Nog geen berichten",
       "chatVisibleOnDisplay": "Chat op Display: Aan",
-      "chatHiddenOnDisplay": "Chat op Display: Uit"
+      "chatHiddenOnDisplay": "Chat op Display: Uit",
+      "standby": "Stand-by",
+      "scoreboardLive": "Scorebord actief",
+      "revealedCount": "onthuld",
+      "startOnDisplay": "Toon op Display",
+      "nowShowing": "Op Display",
+      "sidebarStandings": "Stand",
+      "sidebarTeams": "Teams",
+      "sidebarChat": "Chat",
+      "noRoundsYet": "Nog geen rondes. Voeg eerst rondes en vragen toe bij Vragen.",
+      "goToEditor": "Naar Vragen",
+      "chatOn": "Op Display",
+      "chatOff": "Verborgen"
     },
     "scoreboard": {
       "title": "Scorebord",
@@ -221,7 +238,11 @@
       "rotateToken": "Vernieuw Token",
       "revokeToken": "Trek Token In",
       "claudePromptLabel": "API-instructies om in Claude te plakken",
-      "copyInstructions": "Kopieer instructies"
+      "copyInstructions": "Kopieer instructies",
+      "dangerTitle": "Quiz Onderhoud",
+      "dangerDescription": "Gebruik deze acties tussen quizzen door. Reset wist het scherm en ontgrendelt teamnamen; Wis verwijdert alle ingezonden antwoorden en chatberichten.",
+      "quizReset": "Quiz gereset. Scherm gewist en teamnamen ontgrendeld.",
+      "dataWiped": "Alle antwoorden en chatberichten gewist."
     },
     "status": {
       "pending": "wachtend",

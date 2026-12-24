@@ -994,3 +994,97 @@ func TestTeamAvatarUploadReplaceAndDelete(t *testing.T) {
 		t.Fatalf("expected deleted avatar %s to be removed from disk", avatar2)
 	}
 }
+
+func TestUnifiedHostDashboardAndSettingsMaintenance(t *testing.T) {
+	env := newTestEnv(t)
+	env.loginAdmin(t)
+
+	// Legacy tab URLs redirect cleanly to the unified Host Dashboard sidebar panels.
+	for path, wantLoc := range map[string]string{
+		"/admin":            "/admin/live",
+		"/admin/teams":      "/admin/live?panel=teams",
+		"/admin/scoreboard": "/admin/live?panel=standings",
+	} {
+		resp, err := env.adminCli.Get(env.srv.URL + path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		resp.Body.Close()
+		if resp.StatusCode != http.StatusSeeOther || resp.Header.Get("Location") != wantLoc {
+			t.Fatalf("%s: expected 303 -> %s, got %d -> %s", path, wantLoc, resp.StatusCode, resp.Header.Get("Location"))
+		}
+	}
+
+	team, _ := env.store.CreateTeam("Quiz Masters")
+	round, _ := env.store.CreateRound("Movies")
+	_, _ = env.store.CreateQuestion(round.ID, "Who directed Jaws?", 1, "Steven Spielberg")
+
+	// Host dashboard renders stage bar, round picker, grading preview, and sidebar panels.
+	resp, err := env.adminCli.Get(env.srv.URL + "/admin/live?panel=teams")
+	if err != nil {
+		t.Fatal(err)
+	}
+	bodyBytes, _ := io.ReadAll(resp.Body)
+	resp.Body.Close()
+	body := string(bodyBytes)
+	for _, needle := range []string{
+		"live-stage-bar",
+		"host-sidebar",
+		"Movies",
+		"Who directed Jaws?",
+		team.Code,
+		`data-initial-panel="teams"`,
+	} {
+		if !strings.Contains(body, needle) {
+			t.Fatalf("expected %q in /admin/live HTML", needle)
+		}
+	}
+
+	// Stage bar partial and stage reveal strip work cleanly.
+	resp, err = env.adminCli.Post(env.srv.URL+"/admin/live/scoreboard/toggle", "", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp.Body.Close()
+
+	resp, err = env.adminCli.Get(env.srv.URL + "/admin/live/stage")
+	if err != nil {
+		t.Fatal(err)
+	}
+	stageBytes, _ := io.ReadAll(resp.Body)
+	resp.Body.Close()
+	if !strings.Contains(string(stageBytes), "stage-reveal-strip") {
+		t.Fatalf("expected stage-reveal-strip when scoreboard is visible, got %s", string(stageBytes))
+	}
+
+	resp, err = env.adminCli.Post(env.srv.URL+"/admin/scoreboard/reveal/next?from=stage", "", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	revealBytes, _ := io.ReadAll(resp.Body)
+	resp.Body.Close()
+	if !strings.Contains(string(revealBytes), "1 / 1") {
+		t.Fatalf("expected 1 / 1 revealed count in stage reveal strip, got %s", string(revealBytes))
+	}
+
+	// Reset and Wipe triggered from Settings return the Settings flash view.
+	resp, err = env.adminCli.Post(env.srv.URL+"/admin/live/reset?from=settings", "", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	resetBytes, _ := io.ReadAll(resp.Body)
+	resp.Body.Close()
+	if !strings.Contains(string(resetBytes), "settings-flash") {
+		t.Fatalf("expected settings flash after reset from settings")
+	}
+
+	resp, err = env.adminCli.Post(env.srv.URL+"/admin/live/wipe?from=settings", "", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	wipeBytes, _ := io.ReadAll(resp.Body)
+	resp.Body.Close()
+	if !strings.Contains(string(wipeBytes), "settings-flash") {
+		t.Fatalf("expected settings flash after wipe from settings")
+	}
+}

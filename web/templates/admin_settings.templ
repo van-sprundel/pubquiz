@@ -34,6 +34,10 @@ templ AdminSettingsContent(data AdminSettingsViewData) {
 				{ t(ctx, "admin.settings.tokenGenerated") }
 			} else if data.FlashMsg == "token_revoked" {
 				{ t(ctx, "admin.settings.tokenRevoked") }
+			} else if data.FlashMsg == "quiz_reset" {
+				{ t(ctx, "admin.settings.quizReset") }
+			} else if data.FlashMsg == "data_wiped" {
+				{ t(ctx, "admin.settings.dataWiped") }
 			} else {
 				{ data.FlashMsg }
 			}
@@ -201,6 +205,34 @@ templ AdminSettingsContent(data AdminSettingsViewData) {
 				<pre class="api-snippet">{ claudeAPIPrompt(data.BaseURL, data.APIToken) }</pre>
 			</div>
 		}
+	</div>
+	<div class="card danger-zone-card">
+		<h2>{ t(ctx, "admin.settings.dangerTitle") }</h2>
+		<p class="text-muted mb-2" style="font-size: 0.9rem;">
+			{ t(ctx, "admin.settings.dangerDescription") }
+		</p>
+		<div class="flex gap-sm flex-wrap">
+			<button
+				type="button"
+				class="secondary"
+				hx-post="/admin/live/reset?from=settings"
+				hx-target="#settings-content"
+				hx-swap="innerHTML"
+				hx-confirm={ t(ctx, "admin.live.confirmReset") }
+			>
+				{ t(ctx, "admin.live.resetQuiz") }
+			</button>
+			<button
+				type="button"
+				class="danger"
+				hx-post="/admin/live/wipe?from=settings"
+				hx-target="#settings-content"
+				hx-swap="innerHTML"
+				hx-confirm={ t(ctx, "admin.live.confirmWipe") }
+			>
+				{ t(ctx, "admin.live.wipeData") }
+			</button>
+		</div>
 	</div>
 }
 

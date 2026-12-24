@@ -16,6 +16,7 @@ import (
 
 	"pubquiz/internal/db"
 	"pubquiz/internal/grading"
+	"pubquiz/internal/hub"
 	"pubquiz/internal/i18n"
 	"pubquiz/web/templates"
 )
@@ -25,12 +26,7 @@ const maxUploadBytes = 50 << 20 // 50 MB
 // --- Teams ---
 
 func (h *Handler) adminTeamsPage(w http.ResponseWriter, r *http.Request) {
-	teams, err := h.store.GetTeams()
-	if err != nil {
-		http.Error(w, "failed to load teams", http.StatusInternalServerError)
-		return
-	}
-	render(w, r, http.StatusOK, templates.AdminTeamsPage(teams, h.hub.ConnectedTeamIDs()))
+	http.Redirect(w, r, "/admin/live?panel=teams", http.StatusSeeOther)
 }
 
 func (h *Handler) adminTeamsPartial(w http.ResponseWriter, r *http.Request) {
@@ -52,6 +48,7 @@ func (h *Handler) adminCreateTeam(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "failed to create team", http.StatusInternalServerError)
 		return
 	}
+	h.hub.Broadcast(hub.TopicAdmin, hub.Event{Name: "scores-updated", Data: "team-created"})
 	h.adminTeamsPartial(w, r)
 }
 
@@ -69,6 +66,7 @@ func (h *Handler) adminDeleteTeam(w http.ResponseWriter, r *http.Request) {
 	if prevTeam != nil && prevTeam.AvatarURL != "" {
 		h.cleanupOrphanAvatar(prevTeam.AvatarURL)
 	}
+	h.hub.Broadcast(hub.TopicAdmin, hub.Event{Name: "scores-updated", Data: "team-deleted"})
 	h.adminTeamsPartial(w, r)
 }
 
