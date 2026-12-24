@@ -46,6 +46,7 @@ templ AdminTeamsCard(teams []db.Team, connected map[int64]bool, includeCountOOB 
 				for _, team := range teams {
 					<div class="team-row">
 						<div class="team-row-info">
+							@TeamAvatar(team.Name, team.AvatarURL, "sm")
 							<span class="team-row-name">{ team.Name }</span>
 							@TeamStatusDot(team.ID, connected[team.ID], false)
 						</div>

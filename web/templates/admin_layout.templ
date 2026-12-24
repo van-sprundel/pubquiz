@@ -31,6 +31,9 @@ templ AdminLayout(activeTab string, teamCount int) {
 				<a href="/admin/scoreboard" class={ "tab", templ.KV("active", activeTab == "scoreboard") }>
 					{ t(ctx, "admin.dashboard.tabs.scoreboard") }
 				</a>
+				<a href="/admin/settings" class={ "tab", templ.KV("active", activeTab == "settings") }>
+					{ t(ctx, "admin.dashboard.tabs.settings") }
+				</a>
 			</nav>
 			<!-- Hidden SSE sink for OOB presence updates -->
 			<div style="display:none;" sse-swap="team-presence" hx-swap="innerHTML"></div>

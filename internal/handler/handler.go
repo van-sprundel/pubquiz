@@ -11,24 +11,40 @@ import (
 
 	"pubquiz/internal/auth"
 	"pubquiz/internal/db"
+	"pubquiz/internal/grading"
 	"pubquiz/internal/hub"
 	"pubquiz/internal/i18n"
 	"pubquiz/web"
 )
+
+type Options struct {
+	APIToken       string
+	TypeSafeAPIKey string
+	TypeSafeModel  string
+	TypeSafeURL    string
+}
 
 type Handler struct {
 	store     *db.Store
 	auth      *auth.Manager
 	hub       *hub.Hub
 	uploadDir string
+	opts      Options
+	typeSafe  *grading.TypeSafeClient
 }
 
 func New(store *db.Store, authMgr *auth.Manager, h *hub.Hub, uploadDir string) *Handler {
+	return NewWithOptions(store, authMgr, h, uploadDir, Options{})
+}
+
+func NewWithOptions(store *db.Store, authMgr *auth.Manager, h *hub.Hub, uploadDir string, opts Options) *Handler {
 	return &Handler{
 		store:     store,
 		auth:      authMgr,
 		hub:       h,
 		uploadDir: uploadDir,
+		opts:      opts,
+		typeSafe:  grading.NewTypeSafeClient(opts.TypeSafeURL),
 	}
 }
 
@@ -59,6 +75,8 @@ func (h *Handler) Routes() http.Handler {
 	mux.HandleFunc("POST /play/answer", h.auth.RequireTeam(h.submitAnswer))
 	mux.HandleFunc("GET /play/team-header", h.auth.RequireTeam(h.playTeamHeader))
 	mux.HandleFunc("POST /play/team-name", h.auth.RequireTeam(h.updateTeamName))
+	mux.HandleFunc("POST /play/avatar", h.auth.RequireTeam(h.uploadTeamAvatar))
+	mux.HandleFunc("DELETE /play/avatar", h.auth.RequireTeam(h.deleteTeamAvatar))
 	mux.HandleFunc("POST /play/chat", h.auth.RequireTeam(h.sendChatMessage))
 
 	// Display routes (admin session cookie)
@@ -110,11 +128,15 @@ func (h *Handler) Routes() http.Handler {
 	mux.HandleFunc("POST /admin/live/start/{id}", h.auth.RequireAdmin(h.adminStartQuestion))
 	mux.HandleFunc("POST /admin/live/close/{id}", h.auth.RequireAdmin(h.adminCloseQuestion))
 	mux.HandleFunc("POST /admin/live/round/{id}", h.auth.RequireAdmin(h.adminShowRoundSlide))
+	mux.HandleFunc("POST /admin/live/progress/{id}", h.auth.RequireAdmin(h.adminShowRoundProgress))
 	mux.HandleFunc("POST /admin/live/clear", h.auth.RequireAdmin(h.adminClearScreen))
 	mux.HandleFunc("POST /admin/live/reset", h.auth.RequireAdmin(h.adminResetQuiz))
 	mux.HandleFunc("POST /admin/live/wipe", h.auth.RequireAdmin(h.adminWipeData))
 	mux.HandleFunc("POST /admin/live/scoreboard/toggle", h.auth.RequireAdmin(h.adminLiveToggleScoreboard))
 	mux.HandleFunc("POST /admin/live/grade/{answerId}", h.auth.RequireAdmin(h.adminGradeAnswer))
+	mux.HandleFunc("POST /admin/live/grade-group", h.auth.RequireAdmin(h.adminGradeGroup))
+	mux.HandleFunc("POST /admin/live/ai-check/{id}", h.auth.RequireAdmin(h.adminAICheckQuestion))
+	mux.HandleFunc("POST /admin/live/accept-answer/{id}", h.auth.RequireAdmin(h.adminAcceptAnswer))
 
 	mux.HandleFunc("GET /admin/live/chat", h.auth.RequireAdmin(h.adminLiveChat))
 	mux.HandleFunc("POST /admin/live/chat/toggle", h.auth.RequireAdmin(h.adminToggleChatVisible))
@@ -127,6 +149,25 @@ func (h *Handler) Routes() http.Handler {
 	mux.HandleFunc("POST /admin/scoreboard/reveal/next", h.auth.RequireAdmin(h.adminRevealNext))
 	mux.HandleFunc("POST /admin/scoreboard/reveal/all", h.auth.RequireAdmin(h.adminRevealAll))
 	mux.HandleFunc("POST /admin/scoreboard/reveal/reset", h.auth.RequireAdmin(h.adminRevealReset))
+
+	// Admin settings (TypeSafe AI + REST API token)
+	mux.HandleFunc("GET /admin/settings", h.auth.RequireAdmin(h.adminSettingsPage))
+	mux.HandleFunc("POST /admin/settings/typesafe", h.auth.RequireAdmin(h.adminSaveTypeSafeSettings))
+	mux.HandleFunc("POST /admin/settings/typesafe/test", h.auth.RequireAdmin(h.adminTestTypeSafe))
+	mux.HandleFunc("POST /admin/settings/api-token/generate", h.auth.RequireAdmin(h.adminGenerateAPIToken))
+	mux.HandleFunc("POST /admin/settings/api-token/revoke", h.auth.RequireAdmin(h.adminRevokeAPIToken))
+
+	// Token-authenticated REST API for external tools / Claude
+	mux.HandleFunc("GET /api/v1/rounds", h.requireAPIToken(h.apiListRounds))
+	mux.HandleFunc("POST /api/v1/rounds", h.requireAPIToken(h.apiCreateRound))
+	mux.HandleFunc("PUT /api/v1/rounds/{id}", h.requireAPIToken(h.apiUpdateRound))
+	mux.HandleFunc("DELETE /api/v1/rounds/{id}", h.requireAPIToken(h.apiDeleteRound))
+	mux.HandleFunc("POST /api/v1/rounds/{id}/questions", h.requireAPIToken(h.apiCreateQuestions))
+	mux.HandleFunc("PUT /api/v1/questions/{id}", h.requireAPIToken(h.apiUpdateQuestion))
+	mux.HandleFunc("DELETE /api/v1/questions/{id}", h.requireAPIToken(h.apiDeleteQuestion))
+	mux.HandleFunc("POST /api/v1/import", h.requireAPIToken(h.apiImportQuiz))
+	mux.HandleFunc("GET /api/v1/export", h.requireAPIToken(h.apiExportQuiz))
+	mux.HandleFunc("POST /api/v1/upload", h.requireAPIToken(h.apiUploadMedia))
 
 	return i18n.Middleware(mux)
 }

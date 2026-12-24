@@ -104,9 +104,13 @@ func (h *Handler) submitAnswer(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	myAns, _ := h.store.GetTeamAnswer(qID, team.ID)
+	if myAns != nil {
+		h.evaluateSubmittedAnswer(q.Question, myAns.ID, text)
+	}
+
 	h.hub.Broadcast(hub.TopicAdmin, hub.Event{Name: "answers-updated", Data: strconv.FormatInt(qID, 10)})
 
-	myAns, _ := h.store.GetTeamAnswer(qID, team.ID)
 	savedAt := time.Now().Format("15:04:05")
 	render(w, r, http.StatusOK, templates.PlayAnswerPanel(*team, q, myAns, savedAt, false))
 }
@@ -148,6 +152,79 @@ func (h *Handler) updateTeamName(w http.ResponseWriter, r *http.Request) {
 	team.Name = name
 	h.hub.Broadcast(hub.TopicAdmin, hub.Event{Name: "teams-changed", Data: "renamed"})
 	render(w, r, http.StatusOK, templates.PlayTeamHeader(*team, false, false, "", false))
+}
+
+const maxAvatarBytes = 10 << 20 // 10 MB
+
+func (h *Handler) uploadTeamAvatar(w http.ResponseWriter, r *http.Request) {
+	team := auth.TeamFromContext(r.Context())
+	state, err := h.store.GetQuizState()
+	if err != nil {
+		http.Error(w, "failed to load state", http.StatusInternalServerError)
+		return
+	}
+
+	r.Body = http.MaxBytesReader(w, r.Body, maxAvatarBytes)
+	if err := r.ParseMultipartForm(maxAvatarBytes); err != nil {
+		http.Error(w, "image too large (max 10MB)", http.StatusBadRequest)
+		return
+	}
+
+	file, header, err := r.FormFile("file")
+	if err != nil {
+		http.Error(w, "no image provided", http.StatusBadRequest)
+		return
+	}
+	defer file.Close()
+
+	urlPath, _, errMsg := h.saveUploadedFile(file, header, true)
+	if errMsg != "" {
+		http.Error(w, errMsg, http.StatusBadRequest)
+		return
+	}
+
+	oldAvatar := team.AvatarURL
+	if err := h.store.UpdateTeamAvatar(team.ID, urlPath); err != nil {
+		http.Error(w, "failed to save team photo", http.StatusInternalServerError)
+		return
+	}
+	if oldAvatar != "" && oldAvatar != urlPath {
+		h.cleanupOrphanAvatar(oldAvatar)
+	}
+
+	team.AvatarURL = urlPath
+	h.hub.Broadcast(hub.TopicAdmin, hub.Event{Name: "teams-changed", Data: "avatar"})
+	if state.ScoreboardVisible || state.ProgressRoundID != nil {
+		h.broadcastDisplayStage()
+	}
+
+	render(w, r, http.StatusOK, templates.PlayTeamHeader(*team, state.QuizStarted, false, "", false))
+}
+
+func (h *Handler) deleteTeamAvatar(w http.ResponseWriter, r *http.Request) {
+	team := auth.TeamFromContext(r.Context())
+	state, err := h.store.GetQuizState()
+	if err != nil {
+		http.Error(w, "failed to load state", http.StatusInternalServerError)
+		return
+	}
+
+	oldAvatar := team.AvatarURL
+	if err := h.store.UpdateTeamAvatar(team.ID, ""); err != nil {
+		http.Error(w, "failed to clear team photo", http.StatusInternalServerError)
+		return
+	}
+	if oldAvatar != "" {
+		h.cleanupOrphanAvatar(oldAvatar)
+	}
+
+	team.AvatarURL = ""
+	h.hub.Broadcast(hub.TopicAdmin, hub.Event{Name: "teams-changed", Data: "avatar"})
+	if state.ScoreboardVisible || state.ProgressRoundID != nil {
+		h.broadcastDisplayStage()
+	}
+
+	render(w, r, http.StatusOK, templates.PlayTeamHeader(*team, state.QuizStarted, false, "", false))
 }
 
 func (h *Handler) sendChatMessage(w http.ResponseWriter, r *http.Request) {

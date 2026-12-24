@@ -10,11 +10,15 @@ import (
 )
 
 type Config struct {
-	Port          string
-	AdminPassword string
-	DBPath        string
-	UploadDir     string
-	SessionSecret []byte
+	Port           string
+	AdminPassword  string
+	DBPath         string
+	UploadDir      string
+	SessionSecret  []byte
+	APIToken       string
+	TypeSafeAPIKey string
+	TypeSafeModel  string
+	TypeSafeURL    string
 }
 
 func Load() Config {
@@ -32,11 +36,15 @@ func Load() Config {
 	secret := loadOrCreateSecret(os.Getenv("SESSION_SECRET"), filepath.Dir(dbPath))
 
 	return Config{
-		Port:          port,
-		AdminPassword: adminPassword,
-		DBPath:        dbPath,
-		UploadDir:     uploadDir,
-		SessionSecret: secret,
+		Port:           port,
+		AdminPassword:  adminPassword,
+		DBPath:         dbPath,
+		UploadDir:      uploadDir,
+		SessionSecret:  secret,
+		APIToken:       strings.TrimSpace(os.Getenv("API_TOKEN")),
+		TypeSafeAPIKey: strings.TrimSpace(os.Getenv("TYPESAFE_API_KEY")),
+		TypeSafeModel:  envOr("TYPESAFE_MODEL", "jev-latest"),
+		TypeSafeURL:    envOr("TYPESAFE_BASE_URL", "https://api.typesafe.ai"),
 	}
 }
 

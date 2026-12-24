@@ -1,0 +1,16 @@
+package templates
+
+templ TeamAvatar(name, avatarURL, sizeClass string) {
+	if avatarURL != "" {
+		<img
+			src={ avatarURL }
+			alt={ name }
+			class={ "team-avatar", sizeClass }
+			loading="lazy"
+		/>
+	} else {
+		<span class={ "team-avatar team-avatar-fallback", sizeClass } aria-hidden="true">
+			{ teamInitials(name) }
+		</span>
+	}
+}

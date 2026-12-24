@@ -1,14 +1,20 @@
 package handler
 
 import (
+	"context"
+	"log"
 	"net/http"
 	"strconv"
+	"strings"
+	"time"
 
+	"pubquiz/internal/db"
+	"pubquiz/internal/grading"
 	"pubquiz/internal/hub"
 	"pubquiz/web/templates"
 )
 
-func (h *Handler) loadLiveData(viewedQID *int64) (templates.AdminLiveViewData, error) {
+func (h *Handler) loadLiveData(viewedQID *int64, viewMode string) (templates.AdminLiveViewData, error) {
 	state, err := h.store.GetQuizState()
 	if err != nil {
 		return templates.AdminLiveViewData{}, err
@@ -18,15 +24,24 @@ func (h *Handler) loadLiveData(viewedQID *int64) (templates.AdminLiveViewData, e
 		return templates.AdminLiveViewData{}, err
 	}
 
+	if viewMode != "teams" {
+		viewMode = "grouped"
+	}
+
 	var data templates.AdminLiveViewData
 	data.State = state
 	data.Rounds = rounds
+	data.ViewMode = viewMode
+	data.TypeSafeConfigured = h.effectiveTypeSafeConfig().APIKey != ""
 
 	if state.ActiveQuestionID != nil {
 		data.ActiveQ, _ = h.store.GetQuestionView(*state.ActiveQuestionID)
 	}
 	if state.ActiveRoundID != nil {
 		data.ActiveRound, _ = h.store.GetRoundView(*state.ActiveRoundID)
+	}
+	if state.ProgressRoundID != nil {
+		data.ProgressRound, _ = h.store.GetRoundView(*state.ProgressRoundID)
 	}
 
 	data.NextQ, _ = h.store.GetNextQuestion(state.ActiveQuestionID)
@@ -42,6 +57,7 @@ func (h *Handler) loadLiveData(viewedQID *int64) (templates.AdminLiveViewData, e
 		if err != nil {
 			return templates.AdminLiveViewData{}, err
 		}
+		data.Groups, data.Waiting = grading.GroupAnswers(data.Answers)
 	}
 
 	if data.ActiveQ != nil {
@@ -61,8 +77,9 @@ func (h *Handler) adminLivePage(w http.ResponseWriter, r *http.Request) {
 			viewedID = &id
 		}
 	}
+	viewMode := r.URL.Query().Get("view")
 
-	data, err := h.loadLiveData(viewedID)
+	data, err := h.loadLiveData(viewedID, viewMode)
 	if err != nil {
 		http.Error(w, "failed to load live data", http.StatusInternalServerError)
 		return
@@ -71,7 +88,7 @@ func (h *Handler) adminLivePage(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) renderLiveContent(w http.ResponseWriter, r *http.Request, viewedID *int64) {
-	data, err := h.loadLiveData(viewedID)
+	data, err := h.loadLiveData(viewedID, r.URL.Query().Get("view"))
 	if err != nil {
 		http.Error(w, "failed to load live data", http.StatusInternalServerError)
 		return
@@ -79,15 +96,13 @@ func (h *Handler) renderLiveContent(w http.ResponseWriter, r *http.Request, view
 	render(w, r, http.StatusOK, templates.AdminLiveContent(data))
 }
 
-func (h *Handler) adminLiveAnswers(w http.ResponseWriter, r *http.Request) {
-	qID, err := strconv.ParseInt(r.URL.Query().Get("questionId"), 10, 64)
-	if err != nil || qID <= 0 {
-		render(w, r, http.StatusOK, templates.AdminAnswersSection(nil, nil))
-		return
+func (h *Handler) renderAnswersSection(w http.ResponseWriter, r *http.Request, qID int64, viewMode string, aiNotice string) {
+	if viewMode != "teams" {
+		viewMode = "grouped"
 	}
 	viewedQ, err := h.store.GetQuestionView(qID)
 	if err != nil || viewedQ == nil {
-		render(w, r, http.StatusOK, templates.AdminAnswersSection(nil, nil))
+		render(w, r, http.StatusOK, templates.AdminAnswersSection(templates.AdminAnswersSectionData{ViewMode: viewMode}))
 		return
 	}
 	answers, err := h.store.GetAnswersForQuestion(qID)
@@ -95,7 +110,26 @@ func (h *Handler) adminLiveAnswers(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "failed to load answers", http.StatusInternalServerError)
 		return
 	}
-	render(w, r, http.StatusOK, templates.AdminAnswersSection(viewedQ, answers))
+	groups, waiting := grading.GroupAnswers(answers)
+	render(w, r, http.StatusOK, templates.AdminAnswersSection(templates.AdminAnswersSectionData{
+		ViewedQ:            viewedQ,
+		Answers:            answers,
+		Groups:             groups,
+		Waiting:            waiting,
+		ViewMode:           viewMode,
+		TypeSafeConfigured: h.effectiveTypeSafeConfig().APIKey != "",
+		AINotice:           aiNotice,
+	}))
+}
+
+func (h *Handler) adminLiveAnswers(w http.ResponseWriter, r *http.Request) {
+	qID, err := strconv.ParseInt(r.URL.Query().Get("questionId"), 10, 64)
+	viewMode := r.URL.Query().Get("view")
+	if err != nil || qID <= 0 {
+		render(w, r, http.StatusOK, templates.AdminAnswersSection(templates.AdminAnswersSectionData{ViewMode: viewMode}))
+		return
+	}
+	h.renderAnswersSection(w, r, qID, viewMode, "")
 }
 
 func (h *Handler) adminLiveCounter(w http.ResponseWriter, r *http.Request) {
@@ -154,6 +188,21 @@ func (h *Handler) adminShowRoundSlide(w http.ResponseWriter, r *http.Request) {
 	}
 	if err := h.store.SetActiveRound(id); err != nil {
 		http.Error(w, "failed to show round slide", http.StatusInternalServerError)
+		return
+	}
+	h.broadcastPlayStage(false)
+	h.broadcastDisplayStage()
+	h.renderLiveContent(w, r, nil)
+}
+
+func (h *Handler) adminShowRoundProgress(w http.ResponseWriter, r *http.Request) {
+	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	if err != nil || id <= 0 {
+		http.Error(w, "invalid round id", http.StatusBadRequest)
+		return
+	}
+	if err := h.store.SetProgressRound(id); err != nil {
+		http.Error(w, "failed to show round progress", http.StatusInternalServerError)
 		return
 	}
 	h.broadcastPlayStage(false)
@@ -232,7 +281,7 @@ func (h *Handler) adminGradeAnswer(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if state, err := h.store.GetQuizState(); err == nil && state.ScoreboardVisible {
+	if state, err := h.store.GetQuizState(); err == nil && (state.ScoreboardVisible || state.ProgressRoundID != nil) {
 		h.broadcastDisplayStage()
 	}
 
@@ -253,6 +302,217 @@ func (h *Handler) adminGradeAnswer(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	http.NotFound(w, r)
+}
+
+func (h *Handler) adminGradeGroup(w http.ResponseWriter, r *http.Request) {
+	qID, err := strconv.ParseInt(r.FormValue("questionId"), 10, 64)
+	if err != nil || qID <= 0 {
+		http.Error(w, "invalid question id", http.StatusBadRequest)
+		return
+	}
+	gradingVal := r.FormValue("grading")
+	if gradingVal != "correct" && gradingVal != "wrong" && gradingVal != "partial" {
+		http.Error(w, "invalid grading", http.StatusBadRequest)
+		return
+	}
+	pts, err := strconv.ParseFloat(r.FormValue("points"), 64)
+	if err != nil || pts < 0 {
+		http.Error(w, "invalid points", http.StatusBadRequest)
+		return
+	}
+
+	rawIDs := strings.Split(r.FormValue("answerIds"), ",")
+	var ids []int64
+	for _, s := range rawIDs {
+		s = strings.TrimSpace(s)
+		if s == "" {
+			continue
+		}
+		if id, err := strconv.ParseInt(s, 10, 64); err == nil && id > 0 {
+			ids = append(ids, id)
+		}
+	}
+	if len(ids) == 0 {
+		http.Error(w, "no answer ids provided", http.StatusBadRequest)
+		return
+	}
+
+	if _, err := h.store.GradeAnswers(ids, gradingVal, pts); err != nil {
+		http.Error(w, "failed to grade group", http.StatusInternalServerError)
+		return
+	}
+
+	if state, err := h.store.GetQuizState(); err == nil && (state.ScoreboardVisible || state.ProgressRoundID != nil) {
+		h.broadcastDisplayStage()
+	}
+
+	viewMode := r.FormValue("view")
+	h.renderAnswersSection(w, r, qID, viewMode, "")
+}
+
+func (h *Handler) adminAcceptAnswer(w http.ResponseWriter, r *http.Request) {
+	qID, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	if err != nil || qID <= 0 {
+		http.Error(w, "invalid question id", http.StatusBadRequest)
+		return
+	}
+	text := strings.TrimSpace(r.FormValue("text"))
+	if text == "" {
+		http.Error(w, "answer text required", http.StatusBadRequest)
+		return
+	}
+	if err := h.store.AddAcceptedAnswer(qID, text); err != nil {
+		http.Error(w, "failed to add accepted answer", http.StatusInternalServerError)
+		return
+	}
+
+	// Immediately auto-grade any answers for this question matching the updated accepted list.
+	if q, err := h.store.GetQuestion(qID); err == nil && q != nil {
+		rows, _ := h.store.GetAnswersForQuestion(qID)
+		pts := q.MaxPoints
+		for _, row := range rows {
+			if row.AnswerID == nil {
+				continue
+			}
+			if grading.MatchesAccepted(row.Text, q.CorrectAnswer, q.AcceptedAnswers) {
+				_ = h.store.SetAnswerAI(*row.AnswerID, row.Text, "correct", 1.0, "exact", "correct", &pts)
+			}
+		}
+	}
+	if state, err := h.store.GetQuizState(); err == nil && (state.ScoreboardVisible || state.ProgressRoundID != nil) {
+		h.broadcastDisplayStage()
+	}
+
+	h.renderAnswersSection(w, r, qID, r.FormValue("view"), "")
+}
+
+func (h *Handler) adminAICheckQuestion(w http.ResponseWriter, r *http.Request) {
+	qID, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	if err != nil || qID <= 0 {
+		http.Error(w, "invalid question id", http.StatusBadRequest)
+		return
+	}
+	viewMode := r.FormValue("view")
+	q, err := h.store.GetQuestion(qID)
+	if err != nil || q == nil {
+		http.NotFound(w, r)
+		return
+	}
+
+	tsCfg := h.effectiveTypeSafeConfig()
+	rows, err := h.store.GetAnswersForQuestion(qID)
+	if err != nil {
+		http.Error(w, "failed to load answers", http.StatusInternalServerError)
+		return
+	}
+
+	// Evaluate unique normalized answers to minimize API token usage.
+	cache := make(map[string]grading.TypeSafeResult)
+	var firstErr string
+	evaluated := 0
+
+	for _, row := range rows {
+		if row.AnswerID == nil || strings.TrimSpace(row.Text) == "" {
+			continue
+		}
+		if grading.MatchesAccepted(row.Text, q.CorrectAnswer, q.AcceptedAnswers) {
+			pts := q.MaxPoints
+			_ = h.store.SetAnswerAI(*row.AnswerID, row.Text, "correct", 1.0, "exact", "correct", &pts)
+			evaluated++
+			continue
+		}
+		if tsCfg.APIKey == "" {
+			continue
+		}
+		norm := grading.NormalizeAnswer(row.Text)
+		res, ok := cache[norm]
+		if !ok {
+			ctx, cancel := context.WithTimeout(r.Context(), 12*time.Second)
+			var evalErr error
+			res, evalErr = h.typeSafe.EvaluateAnswer(ctx, tsCfg.APIKey, tsCfg.Model, q.Text, q.CorrectAnswer, q.AcceptedAnswers, row.Text)
+			cancel()
+			if evalErr != nil {
+				if firstErr == "" {
+					firstErr = evalErr.Error()
+				}
+				continue
+			}
+			cache[norm] = res
+		}
+
+		var autoGrade string
+		var autoPts *float64
+		if tsCfg.AutoApprove && res.Verdict == "correct" && res.Confidence >= tsCfg.Threshold {
+			autoGrade = "correct"
+			p := q.MaxPoints
+			autoPts = &p
+		}
+		_ = h.store.SetAnswerAI(*row.AnswerID, row.Text, res.Verdict, res.Confidence, "typesafe", autoGrade, autoPts)
+		evaluated++
+	}
+
+	if state, err := h.store.GetQuizState(); err == nil && (state.ScoreboardVisible || state.ProgressRoundID != nil) {
+		h.broadcastDisplayStage()
+	}
+
+	notice := ""
+	if firstErr != "" && evaluated == 0 {
+		notice = "AI check failed: " + firstErr
+	}
+	h.renderAnswersSection(w, r, qID, viewMode, notice)
+}
+
+// evaluateSubmittedAnswer runs immediate local accepted-answer matching and,
+// if no local match and TypeSafe AI is configured, schedules async AI evaluation.
+func (h *Handler) evaluateSubmittedAnswer(q db.Question, answerID int64, submittedText string) {
+	if strings.TrimSpace(submittedText) == "" {
+		return
+	}
+	if q.CorrectAnswer == "" && len(q.AcceptedAnswers) == 0 {
+		return
+	}
+
+	if grading.MatchesAccepted(submittedText, q.CorrectAnswer, q.AcceptedAnswers) {
+		pts := q.MaxPoints
+		if err := h.store.SetAnswerAI(answerID, submittedText, "correct", 1.0, "exact", "correct", &pts); err != nil {
+			log.Printf("exact auto-grade failed: %v", err)
+		}
+		return
+	}
+
+	tsCfg := h.effectiveTypeSafeConfig()
+	if tsCfg.APIKey == "" {
+		return
+	}
+
+	go func() {
+		ctx, cancel := context.WithTimeout(context.Background(), 12*time.Second)
+		defer cancel()
+
+		res, err := h.typeSafe.EvaluateAnswer(ctx, tsCfg.APIKey, tsCfg.Model, q.Text, q.CorrectAnswer, q.AcceptedAnswers, submittedText)
+		if err != nil {
+			log.Printf("typesafe evaluation failed for answer %d: %v", answerID, err)
+			return
+		}
+
+		var autoGrade string
+		var autoPts *float64
+		if tsCfg.AutoApprove && res.Verdict == "correct" && res.Confidence >= tsCfg.Threshold {
+			autoGrade = "correct"
+			p := q.MaxPoints
+			autoPts = &p
+		}
+		if err := h.store.SetAnswerAI(answerID, submittedText, res.Verdict, res.Confidence, "typesafe", autoGrade, autoPts); err != nil {
+			log.Printf("save typesafe result failed: %v", err)
+			return
+		}
+		h.hub.Broadcast(hub.TopicAdmin, hub.Event{Name: "answers-updated", Data: strconv.FormatInt(q.ID, 10)})
+		if autoGrade != "" {
+			if state, err := h.store.GetQuizState(); err == nil && (state.ScoreboardVisible || state.ProgressRoundID != nil) {
+				h.broadcastDisplayStage()
+			}
+		}
+	}()
 }
 
 // --- Admin Live Chat Moderation ---

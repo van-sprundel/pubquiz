@@ -2,20 +2,38 @@ package templates
 
 import (
 	"fmt"
+	"strings"
+
 	"pubquiz/internal/db"
+	"pubquiz/internal/grading"
 )
 
 type AdminLiveViewData struct {
-	State          db.QuizState
-	Rounds         []db.Round
-	ActiveQ        *db.ActiveQuestionView
-	ActiveRound    *db.RoundView
-	NextQ          *db.ActiveQuestionView
-	ViewedQ        *db.ActiveQuestionView
-	Answers        []db.TeamAnswerRow
-	SubmittedCount int
-	TotalTeams     int
-	Messages       []db.ChatMessage
+	State              db.QuizState
+	Rounds             []db.Round
+	ActiveQ            *db.ActiveQuestionView
+	ActiveRound        *db.RoundView
+	ProgressRound      *db.RoundView
+	NextQ              *db.ActiveQuestionView
+	ViewedQ            *db.ActiveQuestionView
+	Answers            []db.TeamAnswerRow
+	Groups             []grading.AnswerGroup
+	Waiting            []db.TeamAnswerRow
+	ViewMode           string // "grouped" or "teams"
+	TypeSafeConfigured bool
+	SubmittedCount     int
+	TotalTeams         int
+	Messages           []db.ChatMessage
+}
+
+type AdminAnswersSectionData struct {
+	ViewedQ            *db.ActiveQuestionView
+	Answers            []db.TeamAnswerRow
+	Groups             []grading.AnswerGroup
+	Waiting            []db.TeamAnswerRow
+	ViewMode           string
+	TypeSafeConfigured bool
+	AINotice           string
 }
 
 templ AdminLivePage(data AdminLiveViewData) {
@@ -53,6 +71,13 @@ templ AdminLiveContent(data AdminLiveViewData) {
 					<strong>{ t(ctx, "display.roundPrefix") } { fmt.Sprint(data.ActiveRound.RoundNumber) }: { data.ActiveRound.Name }</strong>
 				</p>
 			</div>
+		} else if data.ProgressRound != nil {
+			<div class="mb-2">
+				<p class="text-muted mb-1" style="font-size: 0.85rem;">{ t(ctx, "admin.live.showingRoundProgress") }</p>
+				<p style="font-size: 1.2rem;">
+					<strong>{ t(ctx, "display.roundPrefix") } { fmt.Sprint(data.ProgressRound.RoundNumber) }: { data.ProgressRound.Name }</strong>
+				</p>
+			</div>
 		} else {
 			<p class="text-muted mb-2">{ t(ctx, "admin.live.noActiveQuestion") }</p>
 		}
@@ -80,7 +105,7 @@ templ AdminLiveContent(data AdminLiveViewData) {
 					@IconArrowRight("16")
 				</button>
 			}
-			if data.ActiveQ != nil || data.ActiveRound != nil {
+			if data.ActiveQ != nil || data.ActiveRound != nil || data.ProgressRound != nil {
 				<button
 					type="button"
 					class="danger"
@@ -131,16 +156,28 @@ templ AdminLiveContent(data AdminLiveViewData) {
 		for _, round := range data.Rounds {
 			<div class="flex justify-between items-center flex-wrap gap-sm mt-2">
 				<h3 style="margin-bottom: 0;">{ round.Name }</h3>
-				<button
-					type="button"
-					class={ "small", templ.KV("accent", data.ActiveRound != nil && data.ActiveRound.ID == round.ID), templ.KV("secondary", data.ActiveRound == nil || data.ActiveRound.ID != round.ID) }
-					hx-post={ fmt.Sprintf("/admin/live/round/%d", round.ID) }
-					hx-target="#live-content"
-					hx-swap="innerHTML"
-				>
-					@IconMonitor("14")
-					<span>{ t(ctx, "admin.live.showRoundSlide") }</span>
-				</button>
+				<div class="flex gap-sm flex-wrap">
+					<button
+						type="button"
+						class={ "small", templ.KV("accent", data.ActiveRound != nil && data.ActiveRound.ID == round.ID), templ.KV("secondary", data.ActiveRound == nil || data.ActiveRound.ID != round.ID) }
+						hx-post={ fmt.Sprintf("/admin/live/round/%d", round.ID) }
+						hx-target="#live-content"
+						hx-swap="innerHTML"
+					>
+						@IconMonitor("14")
+						<span>{ t(ctx, "admin.live.showRoundSlide") }</span>
+					</button>
+					<button
+						type="button"
+						class={ "small", templ.KV("accent", data.ProgressRound != nil && data.ProgressRound.ID == round.ID), templ.KV("secondary", data.ProgressRound == nil || data.ProgressRound.ID != round.ID) }
+						hx-post={ fmt.Sprintf("/admin/live/progress/%d", round.ID) }
+						hx-target="#live-content"
+						hx-swap="innerHTML"
+					>
+						@IconTrendUp("14")
+						<span>{ t(ctx, "admin.live.showRoundProgress") }</span>
+					</button>
+				</div>
 			</div>
 			<div class="flex flex-wrap gap-sm mt-1">
 				for i, q := range round.Questions {
@@ -172,7 +209,7 @@ templ AdminLiveContent(data AdminLiveViewData) {
 						<button
 							type="button"
 							class="inspect-btn"
-							hx-get={ fmt.Sprintf("/admin/live/answers?questionId=%d", q.ID) }
+							hx-get={ fmt.Sprintf("/admin/live/answers?questionId=%d&view=%s", q.ID, data.ViewMode) }
 							hx-target="#answers-section"
 							hx-swap="outerHTML"
 							title={ t(ctx, "admin.live.inspect") }
@@ -184,7 +221,14 @@ templ AdminLiveContent(data AdminLiveViewData) {
 			</div>
 		}
 	</div>
-	@AdminAnswersSection(data.ViewedQ, data.Answers)
+	@AdminAnswersSection(AdminAnswersSectionData{
+		ViewedQ:            data.ViewedQ,
+		Answers:            data.Answers,
+		Groups:             data.Groups,
+		Waiting:            data.Waiting,
+		ViewMode:           data.ViewMode,
+		TypeSafeConfigured: data.TypeSafeConfigured,
+	})
 	@AdminChatModerationCard(data.State.ChatVisible, data.Messages)
 }
 
@@ -200,17 +244,17 @@ templ AdminAnswerCounter(questionID int64, submitted, totalTeams int) {
 	</span>
 }
 
-templ AdminAnswersSection(viewedQ *db.ActiveQuestionView, answers []db.TeamAnswerRow) {
+templ AdminAnswersSection(data AdminAnswersSectionData) {
 	<div
 		id="answers-section"
 		class="card"
-		if viewedQ != nil {
-			hx-get={ fmt.Sprintf("/admin/live/answers?questionId=%d", viewedQ.ID) }
+		if data.ViewedQ != nil {
+			hx-get={ fmt.Sprintf("/admin/live/answers?questionId=%d&view=%s", data.ViewedQ.ID, data.ViewMode) }
 			hx-trigger="sse:answers-updated, sse:teams-changed"
 			hx-swap="outerHTML"
 		}
 	>
-		if viewedQ == nil {
+		if data.ViewedQ == nil {
 			<h2>{ t(ctx, "admin.live.answers") }</h2>
 			<p class="text-muted">{ t(ctx, "admin.live.selectToInspect") }</p>
 		} else {
@@ -219,38 +263,262 @@ templ AdminAnswersSection(viewedQ *db.ActiveQuestionView, answers []db.TeamAnswe
 					<h2 style="margin-bottom: 0.25rem;">{ t(ctx, "admin.live.answers") }</h2>
 					<p class="text-muted tabular" style="font-size: 0.9rem;">
 						{ t(ctx, "admin.live.viewingAnswersFor") }
-						<strong>{ viewedQ.RoundName } - Q{ fmt.Sprint(viewedQ.QuestionNumber) }</strong>
-						({ fmtPoints(viewedQ.MaxPoints) } { pointsWord(ctx, viewedQ.MaxPoints) }) - { viewedQ.Text }
+						<strong>{ data.ViewedQ.RoundName } - Q{ fmt.Sprint(data.ViewedQ.QuestionNumber) }</strong>
+						({ fmtPoints(data.ViewedQ.MaxPoints) } { pointsWord(ctx, data.ViewedQ.MaxPoints) }) - { data.ViewedQ.Text }
 					</p>
 				</div>
-				<button
-					type="button"
-					class="small secondary"
-					hx-get={ fmt.Sprintf("/admin/live/answers?questionId=%d", viewedQ.ID) }
-					hx-target="#answers-section"
-					hx-swap="outerHTML"
-				>
-					@IconRefresh("14")
-					<span>{ t(ctx, "common.refresh") }</span>
-				</button>
+				<div class="flex gap-sm items-center flex-wrap">
+					<div class="view-toggle-group" role="group">
+						<button
+							type="button"
+							class={ "small", templ.KV("secondary", data.ViewMode != "grouped") }
+							hx-get={ fmt.Sprintf("/admin/live/answers?questionId=%d&view=grouped", data.ViewedQ.ID) }
+							hx-target="#answers-section"
+							hx-swap="outerHTML"
+						>
+							@IconLayers("14")
+							<span>{ t(ctx, "admin.live.viewGrouped") }</span>
+						</button>
+						<button
+							type="button"
+							class={ "small", templ.KV("secondary", data.ViewMode != "teams") }
+							hx-get={ fmt.Sprintf("/admin/live/answers?questionId=%d&view=teams", data.ViewedQ.ID) }
+							hx-target="#answers-section"
+							hx-swap="outerHTML"
+						>
+							<span>{ t(ctx, "admin.live.viewTeams") }</span>
+						</button>
+					</div>
+					if data.ViewedQ.CorrectAnswer != "" || len(data.ViewedQ.AcceptedAnswers) > 0 {
+						<button
+							type="button"
+							class="small accent"
+							hx-post={ fmt.Sprintf("/admin/live/ai-check/%d", data.ViewedQ.ID) }
+							hx-vals={ fmt.Sprintf(`{"view":"%s"}`, data.ViewMode) }
+							hx-target="#answers-section"
+							hx-swap="outerHTML"
+						>
+							@IconSparkles("14")
+							if data.TypeSafeConfigured {
+								<span>{ t(ctx, "admin.live.checkWithAI") }</span>
+							} else {
+								<span>{ t(ctx, "admin.live.autoMatch") }</span>
+							}
+						</button>
+					}
+					<button
+						type="button"
+						class="small secondary"
+						hx-get={ fmt.Sprintf("/admin/live/answers?questionId=%d&view=%s", data.ViewedQ.ID, data.ViewMode) }
+						hx-target="#answers-section"
+						hx-swap="outerHTML"
+					>
+						@IconRefresh("14")
+						<span>{ t(ctx, "common.refresh") }</span>
+					</button>
+				</div>
 			</div>
-			if viewedQ.CorrectAnswer != "" {
+			if data.AINotice != "" {
+				<p class="error-text mb-1">{ data.AINotice }</p>
+			}
+			if data.ViewedQ.CorrectAnswer != "" || len(data.ViewedQ.AcceptedAnswers) > 0 {
 				<div class="answer-key-box mb-1">
 					@IconKey("15")
-					<strong>{ t(ctx, "admin.live.answerKey") }:</strong>
-					<span>{ viewedQ.CorrectAnswer }</span>
+					<div style="flex: 1;">
+						if data.ViewedQ.CorrectAnswer != "" {
+							<strong>{ t(ctx, "admin.live.answerKey") }:</strong>
+							<span> { data.ViewedQ.CorrectAnswer }</span>
+						}
+						if len(data.ViewedQ.AcceptedAnswers) > 0 {
+							<div class="accepted-chips mt-1">
+								<span class="text-muted" style="font-size: 0.78rem;">{ t(ctx, "admin.live.alsoAccepted") }:</span>
+								for _, acc := range data.ViewedQ.AcceptedAnswers {
+									<span class="accepted-chip">{ acc }</span>
+								}
+							</div>
+						}
+					</div>
 				</div>
 			}
-			if len(answers) == 0 {
+			if len(data.Answers) == 0 {
 				<p class="text-muted">{ t(ctx, "admin.live.noTeamsYet") }</p>
+			} else if data.ViewMode == "grouped" {
+				if len(data.Groups) > 0 {
+					<div class="answer-groups-grid mt-1">
+						for _, grp := range data.Groups {
+							@AdminAnswerGroupCard(data.ViewedQ.Question, grp)
+						}
+					</div>
+				}
+				if len(data.Waiting) > 0 {
+					<div class="waiting-teams-bar mt-2">
+						<span class="text-muted" style="font-size: 0.85rem; font-weight: 600;">
+							{ t(ctx, "admin.live.waitingTeams") } ({ fmt.Sprint(len(data.Waiting)) }):
+						</span>
+						<div class="waiting-team-chips">
+							for _, w := range data.Waiting {
+								<span class="team-mini-chip is-waiting">
+									@TeamAvatar(w.TeamName, w.AvatarURL, "xs")
+									<span>{ w.TeamName }</span>
+								</span>
+							}
+						</div>
+					</div>
+				}
 			} else {
 				<div class="answers-compact-grid mt-1">
-					for _, row := range answers {
-						@AdminAnswerCard(viewedQ.Question, row)
+					for _, row := range data.Answers {
+						@AdminAnswerCard(data.ViewedQ.Question, row)
 					}
 				</div>
 			}
 		}
+	</div>
+}
+
+templ AIConfidenceBadge(suggestion string, confidence *float64, source string) {
+	if suggestion != "" {
+		<span
+			class={
+				"ai-badge tabular",
+				templ.KV("is-correct", suggestion == "correct"),
+				templ.KV("is-wrong", suggestion == "wrong"),
+			}
+			title={ aiSourceTitle(source) }
+		>
+			if source == "exact" {
+				@IconCheck("11")
+				<span>{ t(ctx, "admin.live.exactMatch") }</span>
+			} else {
+				@IconSparkles("11")
+				if suggestion == "correct" {
+					<span>{ t(ctx, "admin.live.correct") }</span>
+				} else {
+					<span>{ t(ctx, "admin.live.wrong") }</span>
+				}
+				if confidence != nil {
+					<span>{ fmtConfidencePct(confidence) }</span>
+				}
+			}
+		</span>
+	}
+}
+
+func aiSourceTitle(source string) string {
+	if source == "exact" {
+		return "Matched pre-approved answer"
+	}
+	return "TypeSafe AI confidence"
+}
+
+templ AdminAnswerGroupCard(q db.Question, grp grading.AnswerGroup) {
+	<div
+		class={
+			"answer-group-card",
+			templ.KV("needs-grading", grp.NeedsGrading > 0),
+			templ.KV("graded", grp.NeedsGrading == 0),
+		}
+	>
+		<div class="answer-group-header">
+			<div class="answer-group-title-wrap">
+				<span class="group-count-pill tabular">{ fmt.Sprint(len(grp.Rows)) }x</span>
+				<span class="answer-group-text">
+					if grp.DisplayText != "" {
+						{ grp.DisplayText }
+					} else {
+						<span class="text-muted">{ t(ctx, "admin.live.empty") }</span>
+					}
+				</span>
+			</div>
+			<div class="flex gap-sm items-center">
+				@AIConfidenceBadge(grp.AISuggestion, grp.AIConfidence, grp.AISource)
+				if grp.GradingState == "correct" {
+					<span class="grading-badge correct">@IconCheck("12")</span>
+				} else if grp.GradingState == "wrong" {
+					<span class="grading-badge wrong">@IconClose("12")</span>
+				} else if grp.GradingState == "partial" && grp.Points != nil {
+					<span class="grading-badge partial tabular">{ fmtPoints(*grp.Points) }</span>
+				} else if grp.GradingState == "mixed" {
+					<span class="grading-badge partial">{ t(ctx, "admin.live.mixed") }</span>
+				}
+			</div>
+		</div>
+		if len(grp.Variants) > 0 {
+			<p class="answer-group-variants">
+				{ t(ctx, "admin.live.similarVariants") }: { strings.Join(grp.Variants, ", ") }
+			</p>
+		}
+		<div class="group-team-chips">
+			for _, row := range grp.Rows {
+				<span
+					class={
+						"team-mini-chip",
+						templ.KV("is-correct", row.Grading == "correct"),
+						templ.KV("is-wrong", row.Grading == "wrong"),
+						templ.KV("is-partial", row.Grading == "partial"),
+					}
+					title={ row.Text }
+				>
+					@TeamAvatar(row.TeamName, row.AvatarURL, "xs")
+					<span>{ row.TeamName }</span>
+				</span>
+			}
+		</div>
+		<div class="answer-card-actions">
+			<button
+				type="button"
+				class={ "grade-btn", templ.KV("active-correct", grp.GradingState == "correct") }
+				title={ t(ctx, "admin.live.markGroupCorrect") }
+				hx-post="/admin/live/grade-group"
+				hx-vals={ fmt.Sprintf(`{"questionId":"%d","answerIds":"%s","grading":"correct","points":"%s","view":"grouped"}`, q.ID, joinIDs(grp.AnswerIDs), fmtPoints(q.MaxPoints)) }
+				hx-target="#answers-section"
+				hx-swap="outerHTML"
+			>
+				@IconCheck("15")
+				<span>{ t(ctx, "admin.live.correct") }</span>
+			</button>
+			<button
+				type="button"
+				class={ "grade-btn", templ.KV("active-wrong", grp.GradingState == "wrong") }
+				title={ t(ctx, "admin.live.markGroupWrong") }
+				hx-post="/admin/live/grade-group"
+				hx-vals={ fmt.Sprintf(`{"questionId":"%d","answerIds":"%s","grading":"wrong","points":"0","view":"grouped"}`, q.ID, joinIDs(grp.AnswerIDs)) }
+				hx-target="#answers-section"
+				hx-swap="outerHTML"
+			>
+				@IconClose("15")
+				<span>{ t(ctx, "admin.live.wrong") }</span>
+			</button>
+			<input
+				type="number"
+				name="points"
+				class="grade-points tabular"
+				min="0"
+				max={ fmtPoints(q.MaxPoints) }
+				step="0.5"
+				value={ optionalPointsStr(grp.Points) }
+				placeholder={ t(ctx, "common.points") }
+				hx-post="/admin/live/grade-group"
+				hx-vals={ fmt.Sprintf(`{"questionId":"%d","answerIds":"%s","grading":"partial","view":"grouped"}`, q.ID, joinIDs(grp.AnswerIDs)) }
+				hx-trigger="change"
+				hx-target="#answers-section"
+				hx-swap="outerHTML"
+			/>
+			if grp.DisplayText != "" && grp.AISource != "exact" {
+				<button
+					type="button"
+					class="small secondary accept-btn"
+					title={ t(ctx, "admin.live.allowAnswerTitle") }
+					hx-post={ fmt.Sprintf("/admin/live/accept-answer/%d", q.ID) }
+					hx-vals={ fmt.Sprintf(`{"text":%q,"view":"grouped"}`, grp.DisplayText) }
+					hx-target="#answers-section"
+					hx-swap="outerHTML"
+				>
+					@IconPlus("13")
+					<span>{ t(ctx, "admin.live.allowAnswer") }</span>
+				</button>
+			}
+		</div>
 	</div>
 }
 
@@ -265,14 +533,20 @@ templ AdminAnswerCard(q db.Question, row db.TeamAnswerRow) {
 		}
 	>
 		<div class="answer-card-header">
-			<span class="answer-card-team">{ row.TeamName }</span>
-			if row.Grading == "correct" {
-				<span class="grading-badge correct">@IconCheck("12")</span>
-			} else if row.Grading == "wrong" {
-				<span class="grading-badge wrong">@IconClose("12")</span>
-			} else if row.Grading == "partial" && row.Points != nil {
-				<span class="grading-badge partial tabular">{ fmtPoints(*row.Points) }</span>
-			}
+			<span class="answer-card-team-wrap">
+				@TeamAvatar(row.TeamName, row.AvatarURL, "xs")
+				<span class="answer-card-team">{ row.TeamName }</span>
+			</span>
+			<span class="flex gap-sm items-center">
+				@AIConfidenceBadge(row.AISuggestion, row.AIConfidence, row.AISource)
+				if row.Grading == "correct" {
+					<span class="grading-badge correct">@IconCheck("12")</span>
+				} else if row.Grading == "wrong" {
+					<span class="grading-badge wrong">@IconClose("12")</span>
+				} else if row.Grading == "partial" && row.Points != nil {
+					<span class="grading-badge partial tabular">{ fmtPoints(*row.Points) }</span>
+				}
+			</span>
 		</div>
 		<div class="answer-card-text">
 			if row.AnswerID != nil {
@@ -370,8 +644,9 @@ templ AdminChatModerationCard(chatVisible bool, messages []db.ChatMessage) {
 			<div class="admin-chat-list">
 				for i := len(messages) - 1; i >= 0; i-- {
 					<div class="admin-chat-row">
-						<div class="admin-chat-body">
-							<strong>{ messages[i].TeamName }:</strong> { messages[i].Text }
+						<div class="admin-chat-body flex items-center gap-sm">
+							@TeamAvatar(messages[i].TeamName, messages[i].AvatarURL, "xs")
+							<span><strong>{ messages[i].TeamName }:</strong> { messages[i].Text }</span>
 						</div>
 						<button
 							type="button"

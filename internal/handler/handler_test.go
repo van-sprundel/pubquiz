@@ -609,3 +609,388 @@ func TestJSONExportAndImport(t *testing.T) {
 		t.Fatalf("unexpected imported rounds: %+v", rounds)
 	}
 }
+
+func newTestEnvWithOptions(t *testing.T, opts handler.Options) *testEnv {
+	t.Helper()
+
+	store, err := db.Open(":memory:")
+	if err != nil {
+		t.Fatalf("open db: %v", err)
+	}
+	t.Cleanup(func() { store.Close() })
+
+	uploadDir := t.TempDir()
+	authMgr := auth.New([]byte("test-secret-key-32-bytes-minimum!"), "secret123", store)
+	sseHub := hub.New()
+	h := handler.NewWithOptions(store, authMgr, sseHub, uploadDir, opts)
+	srv := httptest.NewServer(h.Routes())
+	t.Cleanup(srv.Close)
+
+	return &testEnv{
+		srv:       srv,
+		store:     store,
+		hub:       sseHub,
+		uploadDir: uploadDir,
+		adminCli:  newNoRedirectClient(t),
+		teamCli:   newNoRedirectClient(t),
+	}
+}
+
+func TestAutoAcceptTypeSafeAndGroupedGrading(t *testing.T) {
+	var aiCalls int
+	mockTS := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		aiCalls++
+		var req map[string]any
+		_ = json.NewDecoder(r.Body).Decode(&req)
+		state, _ := req["state"].(map[string]any)
+		sub, _ := state["submitted_answer"].(string)
+
+		verdict := "wrong"
+		conf := 0.88
+		if strings.Contains(strings.ToLower(sub), "amster") {
+			verdict = "correct"
+			conf = 0.95
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(map[string]any{
+			"model": "jev-1.16.0",
+			"answers": map[string]any{
+				"verdict": map[string]any{
+					"type":       "choice",
+					"choice":     verdict,
+					"confidence": conf,
+					"probabilities": map[string]float64{
+						verdict: conf,
+					},
+				},
+			},
+		})
+	}))
+	defer mockTS.Close()
+
+	env := newTestEnvWithOptions(t, handler.Options{
+		TypeSafeAPIKey: "ts_mock_key",
+		TypeSafeURL:    mockTS.URL,
+	})
+	env.loginAdmin(t)
+	adminSSE := openSSE(t, env.adminCli, env.srv.URL+"/events/admin")
+
+	// Create 3 teams.
+	t1, _ := env.store.CreateTeam("Team One")
+	t2, _ := env.store.CreateTeam("Team Two")
+	t3, _ := env.store.CreateTeam("Team Three")
+
+	r, _ := env.store.CreateRound("Geography")
+	q, _ := env.store.CreateQuestion(r.ID, "Capital of Netherlands?", 2, "Amsterdam", "Mokum")
+	_ = env.store.StartQuestion(q.ID)
+
+	// Team 1 joins and submits an accepted answer ("mokum!") -> auto-graded immediately without calling TypeSafe!
+	cli1 := newNoRedirectClient(t)
+	resp, _ := cli1.PostForm(env.srv.URL+"/join", url.Values{"code": {t1.Code}})
+	resp.Body.Close()
+
+	resp, err := cli1.PostForm(env.srv.URL+"/play/answer", url.Values{"questionId": {fmt.Sprint(q.ID)}, "text": {"mokum!"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp.Body.Close()
+	adminSSE.nextEvent(t, "answers-updated")
+
+	a1, _ := env.store.GetTeamAnswer(q.ID, t1.ID)
+	if a1 == nil || a1.Grading != "correct" || a1.Points == nil || *a1.Points != 2 || a1.AISource != "exact" {
+		t.Fatalf("expected immediate exact auto-grade for Team 1, got %+v", a1)
+	}
+
+	// Team 2 submits typo ("Amsterdan") -> async TypeSafe runs, records suggestion & confidence (auto-approve is off by default).
+	cli2 := newNoRedirectClient(t)
+	resp, _ = cli2.PostForm(env.srv.URL+"/join", url.Values{"code": {t2.Code}})
+	resp.Body.Close()
+	resp, _ = cli2.PostForm(env.srv.URL+"/play/answer", url.Values{"questionId": {fmt.Sprint(q.ID)}, "text": {"Amsterdan"}})
+	resp.Body.Close()
+	// First answers-updated is from submit, second is from async TypeSafe completion.
+	adminSSE.nextEvent(t, "answers-updated")
+	adminSSE.nextEvent(t, "answers-updated")
+
+	a2, _ := env.store.GetTeamAnswer(q.ID, t2.ID)
+	if a2 == nil || a2.AISuggestion != "correct" || a2.AIConfidence == nil || *a2.AIConfidence < 0.9 || a2.Grading != "" {
+		t.Fatalf("expected AI suggestion without auto-grade for Team 2, got %+v", a2)
+	}
+
+	// Enable auto-approve at 90% via settings, then Team 3 submits "Amsterdm" -> should auto-grade!
+	resp, _ = env.adminCli.PostForm(env.srv.URL+"/admin/settings/typesafe", url.Values{
+		"model":        {"jev-latest"},
+		"autoApprove":  {"1"},
+		"thresholdPct": {"90"},
+	})
+	resp.Body.Close()
+
+	cli3 := newNoRedirectClient(t)
+	resp, _ = cli3.PostForm(env.srv.URL+"/join", url.Values{"code": {t3.Code}})
+	resp.Body.Close()
+	resp, _ = cli3.PostForm(env.srv.URL+"/play/answer", url.Values{"questionId": {fmt.Sprint(q.ID)}, "text": {"Amsterdm"}})
+	resp.Body.Close()
+	adminSSE.nextEvent(t, "answers-updated")
+	adminSSE.nextEvent(t, "answers-updated")
+
+	a3, _ := env.store.GetTeamAnswer(q.ID, t3.ID)
+	if a3 == nil || a3.Grading != "correct" || a3.Points == nil || *a3.Points != 2 {
+		t.Fatalf("expected TypeSafe auto-approve for Team 3, got %+v", a3)
+	}
+	if aiCalls != 2 {
+		t.Fatalf("expected 2 TypeSafe calls (not 3, since Team 1 matched locally), got %d", aiCalls)
+	}
+
+	// Grouped view should merge Team 2 & Team 3 ("Amsterdan" and "Amsterdm") and allow one-click group grading.
+	resp, _ = env.adminCli.Get(fmt.Sprintf("%s/admin/live/answers?questionId=%d&view=grouped", env.srv.URL, q.ID))
+	bodyBytes, _ := io.ReadAll(resp.Body)
+	resp.Body.Close()
+	if !strings.Contains(string(bodyBytes), "2x") {
+		t.Fatalf("expected grouped card with 2x badge, got %s", string(bodyBytes))
+	}
+
+	resp, err = env.adminCli.PostForm(env.srv.URL+"/admin/live/grade-group", url.Values{
+		"questionId": {fmt.Sprint(q.ID)},
+		"answerIds":  {fmt.Sprintf("%d,%d", a2.ID, a3.ID)},
+		"grading":    {"correct"},
+		"points":     {"2"},
+		"view":       {"grouped"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp.Body.Close()
+	a2After, _ := env.store.GetTeamAnswer(q.ID, t2.ID)
+	if a2After.Grading != "correct" || a2After.Points == nil || *a2After.Points != 2 {
+		t.Fatalf("expected Team 2 graded correct via group action, got %+v", a2After)
+	}
+
+	// "+ Allow" adds a new accepted answer to the question.
+	resp, _ = env.adminCli.PostForm(fmt.Sprintf("%s/admin/live/accept-answer/%d", env.srv.URL, q.ID), url.Values{
+		"text": {"A'dam"},
+		"view": {"grouped"},
+	})
+	resp.Body.Close()
+	qRefreshed, _ := env.store.GetQuestion(q.ID)
+	if len(qRefreshed.AcceptedAnswers) != 2 {
+		t.Fatalf("expected 2 accepted answers after accept-answer, got %v", qRefreshed.AcceptedAnswers)
+	}
+}
+
+func TestTokenAuthenticatedRESTAPI(t *testing.T) {
+	env := newTestEnv(t)
+	env.loginAdmin(t)
+
+	// Without token configured, API returns 503.
+	resp, err := http.Get(env.srv.URL + "/api/v1/rounds")
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusServiceUnavailable {
+		t.Fatalf("expected 503 when API token not configured, got %d", resp.StatusCode)
+	}
+
+	// Generate token via admin settings.
+	resp, err = env.adminCli.Post(env.srv.URL+"/admin/settings/api-token/generate", "", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp.Body.Close()
+	token, err := env.store.GetSetting("api_token")
+	if err != nil || !strings.HasPrefix(token, "pq_") {
+		t.Fatalf("expected generated pq_ token, got %q (err=%v)", token, err)
+	}
+
+	// Wrong token returns 401.
+	req, _ := http.NewRequest(http.MethodGet, env.srv.URL+"/api/v1/rounds", nil)
+	req.Header.Set("Authorization", "Bearer wrong-token")
+	resp, _ = http.DefaultClient.Do(req)
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusUnauthorized {
+		t.Fatalf("expected 401 for wrong token, got %d", resp.StatusCode)
+	}
+
+	// Create round with inline questions via REST API.
+	createPayload := `{"name":"Science","questions":[{"text":"H2O is?","maxPoints":2,"correctAnswer":"Water","acceptedAnswers":["Dihydrogen monoxide"]}]}`
+	req, _ = http.NewRequest(http.MethodPost, env.srv.URL+"/api/v1/rounds", strings.NewReader(createPayload))
+	req.Header.Set("Authorization", "Bearer "+token)
+	req.Header.Set("Content-Type", "application/json")
+	resp, err = http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var createdRound struct {
+		ID        int64 `json:"id"`
+		Questions []struct {
+			ID              int64    `json:"id"`
+			AcceptedAnswers []string `json:"acceptedAnswers"`
+		} `json:"questions"`
+	}
+	_ = json.NewDecoder(resp.Body).Decode(&createdRound)
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusCreated || createdRound.ID == 0 || len(createdRound.Questions) != 1 {
+		t.Fatalf("unexpected create round response: status=%d body=%+v", resp.StatusCode, createdRound)
+	}
+
+	// Batch add 2 more questions to that round.
+	batchPayload := `{"questions":[{"text":"Nearest star?","maxPoints":1,"correctAnswer":"Sun"},{"text":"Speed of light?","maxPoints":3,"correctAnswer":"299792458 m/s"}]}`
+	req, _ = http.NewRequest(http.MethodPost, fmt.Sprintf("%s/api/v1/rounds/%d/questions", env.srv.URL, createdRound.ID), strings.NewReader(batchPayload))
+	req.Header.Set("Authorization", "Bearer "+token)
+	req.Header.Set("Content-Type", "application/json")
+	resp, _ = http.DefaultClient.Do(req)
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusCreated {
+		t.Fatalf("expected 201 on batch add questions, got %d", resp.StatusCode)
+	}
+
+	// List rounds verifies 3 questions total.
+	req, _ = http.NewRequest(http.MethodGet, env.srv.URL+"/api/v1/rounds", nil)
+	req.Header.Set("Authorization", "Bearer "+token)
+	resp, _ = http.DefaultClient.Do(req)
+	var listRes struct {
+		Rounds []struct {
+			ID        int64 `json:"id"`
+			Questions []any `json:"questions"`
+		} `json:"rounds"`
+	}
+	_ = json.NewDecoder(resp.Body).Decode(&listRes)
+	resp.Body.Close()
+	if len(listRes.Rounds) != 1 || len(listRes.Rounds[0].Questions) != 3 {
+		t.Fatalf("expected 1 round with 3 questions, got %+v", listRes)
+	}
+}
+
+func TestBetweenRoundProgressDisplay(t *testing.T) {
+	env := newTestEnv(t)
+	env.loginAdmin(t)
+	displaySSE := openSSE(t, env.adminCli, env.srv.URL+"/events/display")
+
+	tA, _ := env.store.CreateTeam("Alpha")
+	tB, _ := env.store.CreateTeam("Beta")
+
+	r1, _ := env.store.CreateRound("Round 1")
+	q1, _ := env.store.CreateQuestion(r1.ID, "Q1", 2, "A")
+	r2, _ := env.store.CreateRound("Round 2")
+	q2, _ := env.store.CreateQuestion(r2.ID, "Q2", 5, "B")
+
+	// Round 1: Alpha leads 2-0.
+	_ = env.store.UpsertAnswer(q1.ID, tA.ID, "A")
+	aA1, _ := env.store.GetTeamAnswer(q1.ID, tA.ID)
+	_, _ = env.store.GradeAnswer(aA1.ID, "correct", 2)
+
+	// Round 2: Beta scores 5, Alpha scores 0 -> Beta overtakes Alpha (Rank 2 -> Rank 1, delta +1).
+	_ = env.store.UpsertAnswer(q2.ID, tB.ID, "B")
+	aB2, _ := env.store.GetTeamAnswer(q2.ID, tB.ID)
+	_, _ = env.store.GradeAnswer(aB2.ID, "correct", 5)
+
+	prog, err := env.store.GetRoundProgress(r2.ID)
+	if err != nil || prog == nil || !prog.HasHistory || len(prog.Entries) != 2 {
+		t.Fatalf("unexpected progress: %+v (err=%v)", prog, err)
+	}
+	if prog.Entries[0].TeamName != "Beta" || prog.Entries[0].CurrentRank != 1 || prog.Entries[0].RankDelta != 1 {
+		t.Fatalf("expected Beta #1 with delta +1, got %+v", prog.Entries[0])
+	}
+	if prog.Entries[1].TeamName != "Alpha" || prog.Entries[1].CurrentRank != 2 || prog.Entries[1].RankDelta != -1 {
+		t.Fatalf("expected Alpha #2 with delta -1, got %+v", prog.Entries[1])
+	}
+
+	// Host triggers Show Progress for Round 2 -> broadcast to display!
+	resp, err := env.adminCli.Post(fmt.Sprintf("%s/admin/live/progress/%d", env.srv.URL, r2.ID), "", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp.Body.Close()
+
+	ev := displaySSE.nextEvent(t, "display-stage")
+	if !strings.Contains(ev.Data, "bump-chart-svg") || !strings.Contains(ev.Data, "▲ 1") || !strings.Contains(ev.Data, "▼ 1") {
+		t.Fatalf("expected bump chart and rank deltas on display SSE, got %s", ev.Data)
+	}
+}
+
+func TestTeamAvatarUploadReplaceAndDelete(t *testing.T) {
+	env := newTestEnv(t)
+	env.loginAdmin(t)
+
+	// Create team via public form.
+	resp, _ := env.teamCli.PostForm(env.srv.URL+"/teams/create", url.Values{"name": {"Selfie Stars"}})
+	resp.Body.Close()
+
+	// Reject non-image upload.
+	var badBody bytes.Buffer
+	mwBad := multipart.NewWriter(&badBody)
+	pBad, _ := mwBad.CreateFormFile("file", "note.txt")
+	_, _ = pBad.Write([]byte("plain text not an image"))
+	mwBad.Close()
+
+	req, _ := http.NewRequest(http.MethodPost, env.srv.URL+"/play/avatar", &badBody)
+	req.Header.Set("Content-Type", mwBad.FormDataContentType())
+	resp, err := env.teamCli.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusBadRequest {
+		t.Fatalf("expected 400 for non-image avatar, got %d", resp.StatusCode)
+	}
+
+	// Upload valid PNG avatar.
+	uploadPNG := func() string {
+		var body bytes.Buffer
+		mw := multipart.NewWriter(&body)
+		hdr := make(textproto.MIMEHeader)
+		hdr.Set("Content-Disposition", `form-data; name="file"; filename="selfie.png"`)
+		hdr.Set("Content-Type", "image/png")
+		part, _ := mw.CreatePart(hdr)
+		pngBytes := append([]byte{0x89, 'P', 'N', 'G', '\r', '\n', 0x1a, '\n'}, bytes.Repeat([]byte{0x33}, 64)...)
+		_, _ = part.Write(pngBytes)
+		mw.Close()
+
+		req, _ := http.NewRequest(http.MethodPost, env.srv.URL+"/play/avatar", &body)
+		req.Header.Set("Content-Type", mw.FormDataContentType())
+		resp, err := env.teamCli.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer resp.Body.Close()
+		if resp.StatusCode != http.StatusOK {
+			t.Fatalf("expected 200 uploading avatar, got %d", resp.StatusCode)
+		}
+		teams, _ := env.store.GetTeams()
+		return teams[0].AvatarURL
+	}
+
+	avatar1 := uploadPNG()
+	if !strings.HasPrefix(avatar1, "/uploads/avatar-") {
+		t.Fatalf("expected /uploads/avatar-... URL, got %q", avatar1)
+	}
+	if _, err := os.Stat(filepath.Join(env.uploadDir, filepath.Base(avatar1))); err != nil {
+		t.Fatalf("expected avatar file on disk: %v", err)
+	}
+
+	// Replacing avatar deletes the old file from disk.
+	avatar2 := uploadPNG()
+	if avatar2 == avatar1 {
+		t.Fatalf("expected new avatar filename")
+	}
+	if _, err := os.Stat(filepath.Join(env.uploadDir, filepath.Base(avatar1))); !os.IsNotExist(err) {
+		t.Fatalf("expected old avatar %s to be cleaned up", avatar1)
+	}
+
+	// Deleting avatar clears DB and removes file from disk.
+	delReq, _ := http.NewRequest(http.MethodDelete, env.srv.URL+"/play/avatar", nil)
+	resp, err = env.teamCli.Do(delReq)
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("expected 200 deleting avatar, got %d", resp.StatusCode)
+	}
+	teams, _ := env.store.GetTeams()
+	if teams[0].AvatarURL != "" {
+		t.Fatalf("expected empty avatar_url after delete, got %q", teams[0].AvatarURL)
+	}
+	if _, err := os.Stat(filepath.Join(env.uploadDir, filepath.Base(avatar2))); !os.IsNotExist(err) {
+		t.Fatalf("expected deleted avatar %s to be removed from disk", avatar2)
+	}
+}

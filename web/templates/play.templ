@@ -53,6 +53,7 @@ templ PlayPage(team db.Team, state db.QuizState, activeQ *db.ActiveQuestionView,
 				</button>
 			</form>
 		</div>
+		@PlayAvatarModal(team)
 	}
 }
 
@@ -246,6 +247,8 @@ templ PlayQuestionClosedBundle(team db.Team, q *db.ActiveQuestionView, myAnswer 
 templ PlayTeamHeader(team db.Team, quizStarted bool, editing bool, errMsg string, oob bool) {
 	<div
 		id="team-header"
+		data-avatar-url={ team.AvatarURL }
+		data-team-name={ team.Name }
 		if oob {
 			hx-swap-oob="outerHTML"
 		}
@@ -284,6 +287,18 @@ templ PlayTeamHeader(team db.Team, quizStarted bool, editing bool, errMsg string
 			</form>
 		} else {
 			<div class="team-name-display">
+				<button
+					type="button"
+					class="avatar-trigger-btn"
+					data-open-avatar-modal="1"
+					title={ t(ctx, "play.avatar.changePhoto") }
+					aria-label={ t(ctx, "play.avatar.changePhoto") }
+				>
+					@TeamAvatar(team.Name, team.AvatarURL, "md")
+					<span class="avatar-camera-dot">
+						@IconCamera("12")
+					</span>
+				</button>
 				<h2>{ team.Name }</h2>
 				if !quizStarted {
 					<button
@@ -301,4 +316,70 @@ templ PlayTeamHeader(team db.Team, quizStarted bool, editing bool, errMsg string
 			</div>
 		}
 	</div>
+}
+
+templ PlayAvatarModal(team db.Team) {
+	<div id="avatar-modal" class="modal-overlay" style="display:none;">
+		<div class="modal" role="dialog" aria-modal="true" style="max-width: 420px;">
+			<div class="modal-header">
+				<h2>{ t(ctx, "play.avatar.title") }</h2>
+				<button
+					type="button"
+					class="small secondary icon-only"
+					data-close-avatar-modal="1"
+					aria-label={ t(ctx, "common.cancel") }
+				>
+					@IconClose("16")
+				</button>
+			</div>
+			<div class="modal-body text-center">
+				<div id="avatar-preview-wrap" class="avatar-modal-preview mb-2">
+					@TeamAvatar(team.Name, team.AvatarURL, "xl")
+				</div>
+				<div id="selfie-stage" class="selfie-stage mb-2" style="display:none;">
+					<video id="selfie-video" autoplay playsinline muted></video>
+					<div class="flex justify-center gap-sm mt-1">
+						<button type="button" id="selfie-snap-btn" class="success">
+							@IconCamera("16")
+							<span>{ t(ctx, "play.avatar.snap") }</span>
+						</button>
+						<button type="button" id="selfie-cancel-btn" class="secondary">
+							{ t(ctx, "common.cancel") }
+						</button>
+					</div>
+				</div>
+				<div id="avatar-picker-actions" class="flex flex-col gap-sm">
+					<button type="button" id="avatar-selfie-btn" class="accent">
+						@IconCamera("16")
+						<span>{ t(ctx, "play.avatar.takeSelfie") }</span>
+					</button>
+					<label class="button secondary" style="cursor:pointer;">
+						@IconUpload("16")
+						<span>{ t(ctx, "play.avatar.uploadPhoto") }</span>
+						<input id="avatar-file-input" type="file" accept="image/*" style="display:none;"/>
+					</label>
+					<!-- Native camera fallback when getUserMedia is unavailable (e.g. non-HTTPS mobile) -->
+					<input id="avatar-capture-input" type="file" accept="image/*" capture="user" style="display:none;"/>
+					<button
+						type="button"
+						id="avatar-remove-btn"
+						class="small danger"
+						style={ avatarRemoveStyle(team.AvatarURL) }
+					>
+						@IconTrash("14")
+						<span>{ t(ctx, "play.avatar.removePhoto") }</span>
+					</button>
+				</div>
+				<p id="avatar-error" class="error-text mt-1" style="display:none;"></p>
+				<p id="avatar-status" class="text-muted mt-1" style="display:none; font-size: 0.85rem;"></p>
+			</div>
+		</div>
+	</div>
+}
+
+func avatarRemoveStyle(avatarURL string) string {
+	if avatarURL == "" {
+		return "display:none;"
+	}
+	return ""
 }

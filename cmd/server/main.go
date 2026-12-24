@@ -28,7 +28,12 @@ func main() {
 
 	authMgr := auth.New(cfg.SessionSecret, cfg.AdminPassword, store)
 	sseHub := hub.New()
-	h := handler.New(store, authMgr, sseHub, cfg.UploadDir)
+	h := handler.NewWithOptions(store, authMgr, sseHub, cfg.UploadDir, handler.Options{
+		APIToken:       cfg.APIToken,
+		TypeSafeAPIKey: cfg.TypeSafeAPIKey,
+		TypeSafeModel:  cfg.TypeSafeModel,
+		TypeSafeURL:    cfg.TypeSafeURL,
+	})
 
 	srv := &http.Server{
 		Addr:              ":" + cfg.Port,

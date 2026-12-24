@@ -1,0 +1,235 @@
+package templates
+
+import "fmt"
+
+type AdminSettingsViewData struct {
+	TeamCount          int
+	TypeSafeConfigured bool
+	TypeSafeFromEnv    bool
+	TypeSafeKeyPreview string
+	TypeSafeModel      string
+	AutoApproveEnabled bool
+	AutoApprovePct     int
+	APIToken           string
+	APITokenFromEnv    bool
+	BaseURL            string
+	FlashMsg           string
+	FlashErr           bool
+}
+
+templ AdminSettingsPage(data AdminSettingsViewData) {
+	@AdminLayout("settings", data.TeamCount) {
+		<div id="settings-content">
+			@AdminSettingsContent(data)
+		</div>
+	}
+}
+
+templ AdminSettingsContent(data AdminSettingsViewData) {
+	if data.FlashMsg != "" {
+		<div class={ "card settings-flash", templ.KV("is-error", data.FlashErr), templ.KV("is-ok", !data.FlashErr) }>
+			if data.FlashMsg == "saved" {
+				{ t(ctx, "admin.settings.saved") }
+			} else if data.FlashMsg == "token_generated" {
+				{ t(ctx, "admin.settings.tokenGenerated") }
+			} else if data.FlashMsg == "token_revoked" {
+				{ t(ctx, "admin.settings.tokenRevoked") }
+			} else {
+				{ data.FlashMsg }
+			}
+		</div>
+	}
+	<div class="card">
+		<div class="flex justify-between items-center flex-wrap gap-sm mb-1">
+			<h2 style="margin-bottom: 0;">{ t(ctx, "admin.settings.aiTitle") }</h2>
+			if data.TypeSafeConfigured {
+				<span class="badge active">{ t(ctx, "admin.settings.configured") }</span>
+			} else {
+				<span class="badge pending">{ t(ctx, "admin.settings.notConfigured") }</span>
+			}
+		</div>
+		<p class="text-muted mb-2" style="font-size: 0.9rem;">
+			{ t(ctx, "admin.settings.aiDescription") }
+		</p>
+		<form
+			hx-post="/admin/settings/typesafe"
+			hx-target="#settings-content"
+			hx-swap="innerHTML"
+		>
+			<div class="input-group">
+				<label for="ts-api-key">{ t(ctx, "admin.settings.apiKeyLabel") }</label>
+				<input
+					id="ts-api-key"
+					type="password"
+					name="apiKey"
+					placeholder={ apiKeyPlaceholder(ctx, data) }
+					autocomplete="off"
+				/>
+				if data.TypeSafeConfigured {
+					<p class="text-muted mt-1" style="font-size: 0.8rem;">
+						{ t(ctx, "admin.settings.currentKey") }: <code>{ data.TypeSafeKeyPreview }</code>
+						if data.TypeSafeFromEnv {
+							<span> ({ t(ctx, "admin.settings.fromEnv") })</span>
+						}
+					</p>
+				}
+			</div>
+			<div class="flex gap-sm flex-wrap">
+				<div class="input-group" style="flex: 1; min-width: 180px;">
+					<label for="ts-model">{ t(ctx, "admin.settings.modelLabel") }</label>
+					<input
+						id="ts-model"
+						type="text"
+						name="model"
+						value={ data.TypeSafeModel }
+						placeholder="jev-latest"
+					/>
+				</div>
+				<div class="input-group" style="width: 180px;">
+					<label for="ts-threshold">{ t(ctx, "admin.settings.thresholdLabel") }</label>
+					<input
+						id="ts-threshold"
+						type="number"
+						name="thresholdPct"
+						min="50"
+						max="100"
+						step="1"
+						value={ fmt.Sprint(data.AutoApprovePct) }
+					/>
+				</div>
+			</div>
+			<div class="input-group">
+				<label class="checkbox-row">
+					<input type="checkbox" name="autoApprove" value="1" checked?={ data.AutoApproveEnabled }/>
+					<span>{ t(ctx, "admin.settings.autoApproveLabel") }</span>
+				</label>
+			</div>
+			<div class="flex gap-sm flex-wrap">
+				<button type="submit">{ t(ctx, "common.save") }</button>
+				if data.TypeSafeConfigured {
+					<button
+						type="button"
+						class="secondary"
+						hx-post="/admin/settings/typesafe/test"
+						hx-target="#settings-content"
+						hx-swap="innerHTML"
+					>
+						{ t(ctx, "admin.settings.testConnection") }
+					</button>
+					if !data.TypeSafeFromEnv {
+						<button
+							type="submit"
+							name="clearApiKey"
+							value="1"
+							class="danger"
+						>
+							{ t(ctx, "admin.settings.clearKey") }
+						</button>
+					}
+				}
+			</div>
+		</form>
+	</div>
+	<div class="card">
+		<div class="flex justify-between items-center flex-wrap gap-sm mb-1">
+			<h2 style="margin-bottom: 0;">{ t(ctx, "admin.settings.apiTitle") }</h2>
+			if data.APIToken != "" {
+				<span class="badge active">{ t(ctx, "admin.settings.active") }</span>
+			} else {
+				<span class="badge pending">{ t(ctx, "admin.settings.disabled") }</span>
+			}
+		</div>
+		<p class="text-muted mb-2" style="font-size: 0.9rem;">
+			{ t(ctx, "admin.settings.apiDescription") }
+		</p>
+		if data.APIToken != "" {
+			<div class="api-token-box mb-2">
+				<code id="api-token-value">{ data.APIToken }</code>
+				<button
+					type="button"
+					class="small secondary copy-code-btn"
+					data-copy-code={ data.APIToken }
+				>
+					@IconCopy("14")
+					<span>{ t(ctx, "common.copy") }</span>
+				</button>
+			</div>
+			if data.APITokenFromEnv {
+				<p class="text-muted mb-2" style="font-size: 0.8rem;">
+					{ t(ctx, "admin.settings.tokenFromEnvNote") }
+				</p>
+			}
+		}
+		<div class="flex gap-sm flex-wrap mb-2">
+			<button
+				type="button"
+				hx-post="/admin/settings/api-token/generate"
+				hx-target="#settings-content"
+				hx-swap="innerHTML"
+			>
+				if data.APIToken != "" {
+					{ t(ctx, "admin.settings.rotateToken") }
+				} else {
+					{ t(ctx, "admin.settings.generateToken") }
+				}
+			</button>
+			if data.APIToken != "" && !data.APITokenFromEnv {
+				<button
+					type="button"
+					class="danger"
+					hx-post="/admin/settings/api-token/revoke"
+					hx-target="#settings-content"
+					hx-swap="innerHTML"
+				>
+					{ t(ctx, "admin.settings.revokeToken") }
+				</button>
+			}
+		</div>
+		if data.APIToken != "" {
+			<div class="input-group">
+				<div class="flex justify-between items-center mb-1">
+					<label style="margin-bottom: 0;">{ t(ctx, "admin.settings.claudePromptLabel") }</label>
+					<button
+						type="button"
+						class="small secondary copy-code-btn"
+						data-copy-code={ claudeAPIPrompt(data.BaseURL, data.APIToken) }
+					>
+						@IconCopy("14")
+						<span>{ t(ctx, "admin.settings.copyInstructions") }</span>
+					</button>
+				</div>
+				<pre class="api-snippet">{ claudeAPIPrompt(data.BaseURL, data.APIToken) }</pre>
+			</div>
+		}
+	</div>
+}
+
+func apiKeyPlaceholder(ctx interface{ Value(any) any }, data AdminSettingsViewData) string {
+	if data.TypeSafeConfigured {
+		return "Leave blank to keep existing key"
+	}
+	return "ts_..."
+}
+
+func claudeAPIPrompt(baseURL, token string) string {
+	return fmt.Sprintf(`Pub Quiz API
+Base URL: %s/api/v1
+Auth Header: Authorization: Bearer %s
+
+Endpoints:
+- GET  /rounds                        List all rounds & questions
+- POST /rounds                        Create round (optional inline "questions": [...])
+- POST /rounds/{id}/questions         Add 1 question or {"questions": [...]}
+- PUT  /questions/{id}                Update a question
+- DELETE /questions/{id}              Delete a question
+- POST /import                        Bulk import {"rounds": [{"name": "...", "questions": [{"text": "...", "maxPoints": 1, "correctAnswer": "...", "acceptedAnswers": ["alt1", "alt2"]}]}]}
+- GET  /export                        Export all rounds & questions JSON
+- POST /upload                        Multipart form-data "file" -> {"mediaUrl", "mediaType"}
+
+Example:
+curl -X POST %s/api/v1/import \
+  -H "Authorization: Bearer %s" \
+  -H "Content-Type: application/json" \
+  -d '{"rounds":[{"name":"Round 1","questions":[{"text":"Capital of the Netherlands?","maxPoints":1,"correctAnswer":"Amsterdam","acceptedAnswers":["A'\''dam","Mokum"]}]}]}'`,
+		baseURL, token, baseURL, token)
+}

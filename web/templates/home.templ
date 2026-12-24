@@ -18,7 +18,7 @@ templ HomePage(mode, errMsg, code, teamName string) {
 				</div>
 				if mode == "create" {
 					<p class="text-center text-muted mb-2">{ t(ctx, "home.createSubtitle") }</p>
-					<form method="POST" action="/teams/create">
+					<form method="POST" action="/teams/create" enctype="multipart/form-data">
 						<div class="input-group">
 							<input
 								type="text"
@@ -28,6 +28,16 @@ templ HomePage(mode, errMsg, code, teamName string) {
 								maxlength="50"
 								required
 								autofocus
+							/>
+						</div>
+						<div class="input-group">
+							<label for="create-team-avatar" style="font-size: 0.85rem;">{ t(ctx, "home.teamPhotoOptional") }</label>
+							<input
+								id="create-team-avatar"
+								type="file"
+								name="avatar"
+								accept="image/*"
+								style="font-size: 0.85rem; padding: 0.5rem;"
 							/>
 						</div>
 						if errMsg != "" {

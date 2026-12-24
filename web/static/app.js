@@ -249,6 +249,235 @@
 		}
 	});
 
+	// 9. Team avatar modal (photo upload + live webcam selfie with mobile fallback).
+	let selfieStream = null;
+
+	function stopSelfieStream() {
+		if (selfieStream) {
+			selfieStream.getTracks().forEach((tr) => tr.stop());
+			selfieStream = null;
+		}
+		const video = document.getElementById("selfie-video");
+		if (video) video.srcObject = null;
+		const stage = document.getElementById("selfie-stage");
+		if (stage) stage.style.display = "none";
+		const actions = document.getElementById("avatar-picker-actions");
+		if (actions) actions.style.display = "";
+		const preview = document.getElementById("avatar-preview-wrap");
+		if (preview) preview.style.display = "";
+	}
+
+	function syncAvatarModalFromHeader() {
+		const header = document.getElementById("team-header");
+		const previewWrap = document.getElementById("avatar-preview-wrap");
+		const removeBtn = document.getElementById("avatar-remove-btn");
+		if (!header || !previewWrap) return;
+
+		const url = header.dataset.avatarUrl || "";
+		const name = header.dataset.teamName || "?";
+		if (url) {
+			previewWrap.innerHTML = `<img src="${escapeHTML(url)}" alt="${escapeHTML(name)}" class="team-avatar xl" />`;
+			if (removeBtn) removeBtn.style.display = "";
+		} else {
+			const words = name.trim().split(/\s+/).filter(Boolean);
+			const initials = words.length > 1
+				? (words[0][0] + words[1][0]).toUpperCase()
+				: (words[0] ? words[0][0].toUpperCase() : "?");
+			previewWrap.innerHTML = `<span class="team-avatar team-avatar-fallback xl" aria-hidden="true">${escapeHTML(initials)}</span>`;
+			if (removeBtn) removeBtn.style.display = "none";
+		}
+	}
+
+	function openAvatarModal() {
+		const modal = document.getElementById("avatar-modal");
+		if (!modal) return;
+		syncAvatarModalFromHeader();
+		setAvatarFeedback("", "");
+		stopSelfieStream();
+		modal.style.display = "flex";
+	}
+
+	function closeAvatarModal() {
+		stopSelfieStream();
+		const modal = document.getElementById("avatar-modal");
+		if (modal) modal.style.display = "none";
+	}
+
+	function setAvatarFeedback(statusText, errText) {
+		const errEl = document.getElementById("avatar-error");
+		const stEl = document.getElementById("avatar-status");
+		if (errEl) {
+			errEl.textContent = errText || "";
+			errEl.style.display = errText ? "" : "none";
+		}
+		if (stEl) {
+			stEl.textContent = statusText || "";
+			stEl.style.display = statusText ? "" : "none";
+		}
+	}
+
+	async function resizeImageToSquareBlob(fileOrVideo, isVideo) {
+		const size = 512;
+		const canvas = document.createElement("canvas");
+		canvas.width = size;
+		canvas.height = size;
+		const ctx = canvas.getContext("2d");
+		if (!ctx) return null;
+
+		let sw, sh;
+		if (isVideo) {
+			sw = fileOrVideo.videoWidth;
+			sh = fileOrVideo.videoHeight;
+			if (!sw || !sh) return null;
+			const side = Math.min(sw, sh);
+			const sx = (sw - side) / 2;
+			const sy = (sh - side) / 2;
+			// Mirror selfie horizontally to match preview.
+			ctx.translate(size, 0);
+			ctx.scale(-1, 1);
+			ctx.drawImage(fileOrVideo, sx, sy, side, side, 0, 0, size, size);
+		} else {
+			const bmp = await createImageBitmap(fileOrVideo);
+			sw = bmp.width;
+			sh = bmp.height;
+			const side = Math.min(sw, sh);
+			const sx = (sw - side) / 2;
+			const sy = (sh - side) / 2;
+			ctx.drawImage(bmp, sx, sy, side, side, 0, 0, size, size);
+			bmp.close();
+		}
+
+		return new Promise((resolve) => canvas.toBlob(resolve, "image/jpeg", 0.86));
+	}
+
+	async function uploadAvatarBlob(blob, filename) {
+		setAvatarFeedback("Uploading...", "");
+		const fd = new FormData();
+		fd.append("file", blob, filename || "avatar.jpg");
+
+		try {
+			const resp = await fetch("/play/avatar", { method: "POST", body: fd });
+			if (!resp.ok) {
+				const msg = (await resp.text()).trim() || "Upload failed";
+				setAvatarFeedback("", msg);
+				return;
+			}
+			const html = await resp.text();
+			const header = document.getElementById("team-header");
+			if (header) {
+				header.outerHTML = html;
+				if (window.htmx) window.htmx.process(document.getElementById("team-header"));
+			}
+			closeAvatarModal();
+		} catch {
+			setAvatarFeedback("", "Network error while uploading photo");
+		}
+	}
+
+	async function handleAvatarFileSelected(file) {
+		if (!file) return;
+		let blobToSend = file;
+		let filename = file.name || "avatar.jpg";
+		try {
+			if (typeof createImageBitmap === "function" && file.type !== "image/gif") {
+				const resized = await resizeImageToSquareBlob(file, false);
+				if (resized) {
+					blobToSend = resized;
+					filename = "avatar.jpg";
+				}
+			}
+		} catch {
+			// Fall back to original file.
+		}
+		await uploadAvatarBlob(blobToSend, filename);
+	}
+
+	document.addEventListener("click", async (e) => {
+		if (e.target.closest("[data-open-avatar-modal]")) {
+			openAvatarModal();
+			return;
+		}
+		if (e.target.closest("[data-close-avatar-modal]") || e.target.id === "avatar-modal") {
+			closeAvatarModal();
+			return;
+		}
+		if (e.target.closest("#avatar-selfie-btn")) {
+			setAvatarFeedback("", "");
+			if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
+				try {
+					selfieStream = await navigator.mediaDevices.getUserMedia({
+						video: { facingMode: "user", width: { ideal: 640 }, height: { ideal: 640 } },
+						audio: false,
+					});
+					const video = document.getElementById("selfie-video");
+					const stage = document.getElementById("selfie-stage");
+					const actions = document.getElementById("avatar-picker-actions");
+					const preview = document.getElementById("avatar-preview-wrap");
+					if (video && stage) {
+						video.srcObject = selfieStream;
+						stage.style.display = "";
+						if (actions) actions.style.display = "none";
+						if (preview) preview.style.display = "none";
+						return;
+					}
+				} catch {
+					// Camera permission denied or unavailable -> fall back to native capture input.
+				}
+			}
+			const captureInput = document.getElementById("avatar-capture-input");
+			if (captureInput) captureInput.click();
+			return;
+		}
+		if (e.target.closest("#selfie-cancel-btn")) {
+			stopSelfieStream();
+			return;
+		}
+		if (e.target.closest("#selfie-snap-btn")) {
+			const video = document.getElementById("selfie-video");
+			if (!video) return;
+			const blob = await resizeImageToSquareBlob(video, true);
+			stopSelfieStream();
+			if (blob) {
+				await uploadAvatarBlob(blob, "selfie.jpg");
+			} else {
+				setAvatarFeedback("", "Could not capture photo from camera");
+			}
+			return;
+		}
+		if (e.target.closest("#avatar-remove-btn")) {
+			setAvatarFeedback("Removing...", "");
+			try {
+				const resp = await fetch("/play/avatar", { method: "DELETE" });
+				if (resp.ok) {
+					const html = await resp.text();
+					const header = document.getElementById("team-header");
+					if (header) {
+						header.outerHTML = html;
+						if (window.htmx) window.htmx.process(document.getElementById("team-header"));
+					}
+					closeAvatarModal();
+				}
+			} catch {
+				setAvatarFeedback("", "Could not remove photo");
+			}
+		}
+	});
+
+	document.addEventListener("change", (e) => {
+		if (e.target && (e.target.id === "avatar-file-input" || e.target.id === "avatar-capture-input")) {
+			const file = e.target.files && e.target.files[0];
+			e.target.value = "";
+			if (file) handleAvatarFileSelected(file);
+		}
+	});
+
+	// Close avatar modal on Escape too.
+	document.addEventListener("keydown", (e) => {
+		if (e.key === "Escape") {
+			closeAvatarModal();
+		}
+	});
+
 	document.addEventListener("DOMContentLoaded", () => {
 		initAnswerDraft(document);
 		initQuestionDnD(document);

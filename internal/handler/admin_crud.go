@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"mime/multipart"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -14,6 +15,7 @@ import (
 	"time"
 
 	"pubquiz/internal/db"
+	"pubquiz/internal/grading"
 	"pubquiz/internal/i18n"
 	"pubquiz/web/templates"
 )
@@ -59,9 +61,13 @@ func (h *Handler) adminDeleteTeam(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "invalid team id", http.StatusBadRequest)
 		return
 	}
+	prevTeam, _ := h.store.GetTeamByID(id)
 	if err := h.store.DeleteTeam(id); err != nil {
 		http.Error(w, "failed to delete team", http.StatusInternalServerError)
 		return
+	}
+	if prevTeam != nil && prevTeam.AvatarURL != "" {
+		h.cleanupOrphanAvatar(prevTeam.AvatarURL)
 	}
 	h.adminTeamsPartial(w, r)
 }
@@ -227,7 +233,8 @@ func (h *Handler) adminCreateQuestion(w http.ResponseWriter, r *http.Request) {
 		pts = 1
 	}
 	correctAnswer := strings.TrimSpace(r.FormValue("correctAnswer"))
-	if _, err := h.store.CreateQuestion(roundID, text, pts, correctAnswer); err != nil {
+	acceptedAnswers := grading.ParseAcceptedLines(r.FormValue("acceptedAnswers"))
+	if _, err := h.store.CreateQuestion(roundID, text, pts, correctAnswer, acceptedAnswers...); err != nil {
 		http.Error(w, "failed to create question", http.StatusInternalServerError)
 		return
 	}
@@ -266,6 +273,7 @@ func (h *Handler) adminUpdateQuestion(w http.ResponseWriter, r *http.Request) {
 		pts = 1
 	}
 	correctAnswer := strings.TrimSpace(r.FormValue("correctAnswer"))
+	acceptedAnswers := grading.ParseAcceptedLines(r.FormValue("acceptedAnswers"))
 	mediaURL := strings.TrimSpace(r.FormValue("mediaUrl"))
 	mediaType := strings.TrimSpace(r.FormValue("mediaType"))
 	if mediaURL != "" && mediaType != "image" && mediaType != "video" && mediaType != "audio" {
@@ -274,7 +282,7 @@ func (h *Handler) adminUpdateQuestion(w http.ResponseWriter, r *http.Request) {
 	}
 	showMediaOnPlay := r.FormValue("showMediaOnPlay") == "1" && mediaType == "image"
 
-	if err := h.store.UpdateQuestion(id, text, pts, correctAnswer, mediaURL, mediaType, showMediaOnPlay); err != nil {
+	if err := h.store.UpdateQuestion(id, text, pts, correctAnswer, acceptedAnswers, mediaURL, mediaType, showMediaOnPlay); err != nil {
 		http.Error(w, "failed to update question", http.StatusInternalServerError)
 		return
 	}
@@ -315,51 +323,66 @@ func (h *Handler) adminUploadMedia(w http.ResponseWriter, r *http.Request) {
 	}
 	defer file.Close()
 
+	urlPath, mediaType, errMsg := h.saveUploadedFile(file, header, false)
+	if errMsg != "" {
+		render(w, r, http.StatusOK, templates.AdminModalMediaSection("", "", false, errMsg))
+		return
+	}
+
+	render(w, r, http.StatusOK, templates.AdminModalMediaSection(urlPath, mediaType, false, ""))
+}
+
+func (h *Handler) saveUploadedFile(file multipart.File, header *multipart.FileHeader, imageOnly bool) (urlPath, mediaType, errMsg string) {
 	head := make([]byte, 512)
 	n, _ := file.Read(head)
 	mimeType := http.DetectContentType(head[:n])
 	headerMime := header.Header.Get("Content-Type")
-	mediaType := classifyMedia(headerMime)
+	mediaType = classifyMedia(headerMime)
 	if mediaType == "" {
 		mediaType = classifyMedia(mimeType)
 	}
-	if mediaType == "" {
-		render(w, r, http.StatusOK, templates.AdminModalMediaSection("", "", false, "Unsupported file type. Upload an image, video, or audio file."))
-		return
+	if imageOnly {
+		if mediaType != "image" || classifyMedia(mimeType) != "image" {
+			return "", "", "Unsupported file type. Upload an image (JPG, PNG, WebP, or GIF)."
+		}
+	} else if mediaType == "" {
+		return "", "", "Unsupported file type. Upload an image, video, or audio file."
 	}
 
 	if err := os.MkdirAll(h.uploadDir, 0o755); err != nil {
-		render(w, r, http.StatusOK, templates.AdminModalMediaSection("", "", false, "Failed to prepare upload directory"))
-		return
+		return "", "", "Failed to prepare upload directory"
 	}
 
 	ext := strings.ToLower(filepath.Ext(header.Filename))
-	if ext == "" {
-		ext = extFromMime(headerMime)
+	if ext == "" || len(ext) > 6 {
+		ext = extFromMime(mimeType)
+		if ext == "" {
+			ext = extFromMime(headerMime)
+		}
 	}
 	randBytes := make([]byte, 6)
 	_, _ = rand.Read(randBytes)
-	filename := fmt.Sprintf("%d-%s%s", time.Now().UnixMilli(), hex.EncodeToString(randBytes), ext)
+	prefix := ""
+	if imageOnly {
+		prefix = "avatar-"
+	}
+	filename := fmt.Sprintf("%s%d-%s%s", prefix, time.Now().UnixMilli(), hex.EncodeToString(randBytes), ext)
 	dstPath := filepath.Join(h.uploadDir, filename)
 
 	dst, err := os.Create(dstPath)
 	if err != nil {
-		render(w, r, http.StatusOK, templates.AdminModalMediaSection("", "", false, "Failed to save file"))
-		return
+		return "", "", "Failed to save file"
 	}
 	defer dst.Close()
 
 	if _, err := dst.Write(head[:n]); err != nil {
-		render(w, r, http.StatusOK, templates.AdminModalMediaSection("", "", false, "Failed to write file"))
-		return
+		return "", "", "Failed to write file"
 	}
 	if _, err := io.Copy(dst, file); err != nil {
-		render(w, r, http.StatusOK, templates.AdminModalMediaSection("", "", false, "Failed to write file"))
-		return
+		return "", "", "Failed to write file"
 	}
 
-	urlPath := "/uploads/" + filename
-	render(w, r, http.StatusOK, templates.AdminModalMediaSection(urlPath, mediaType, false, ""))
+	return "/uploads/" + filename, mediaType, ""
 }
 
 func (h *Handler) adminClearMedia(w http.ResponseWriter, r *http.Request) {
@@ -376,6 +399,21 @@ func (h *Handler) cleanupOrphanMedia(mediaURL string) {
 		return
 	}
 	name := filepath.Base(mediaURL)
+	if name == "" || name == "." || name == "/" {
+		return
+	}
+	_ = os.Remove(filepath.Join(h.uploadDir, name))
+}
+
+func (h *Handler) cleanupOrphanAvatar(avatarURL string) {
+	if !strings.HasPrefix(avatarURL, "/uploads/") {
+		return
+	}
+	refs, err := h.store.CountAvatarReferences(avatarURL)
+	if err != nil || refs > 0 {
+		return
+	}
+	name := filepath.Base(avatarURL)
 	if name == "" || name == "." || name == "/" {
 		return
 	}

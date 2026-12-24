@@ -4,6 +4,8 @@ import (
 	"context"
 	"fmt"
 	"strconv"
+	"strings"
+	"unicode/utf8"
 
 	"pubquiz/internal/i18n"
 )
@@ -75,4 +77,37 @@ func roundHeaderID(roundID int64) string {
 
 func displayMsgID(msgID int64) string {
 	return fmt.Sprintf("display-msg-%d", msgID)
+}
+
+func joinLines(items []string) string {
+	return strings.Join(items, "\n")
+}
+
+func joinIDs(ids []int64) string {
+	parts := make([]string, len(ids))
+	for i, id := range ids {
+		parts[i] = strconv.FormatInt(id, 10)
+	}
+	return strings.Join(parts, ",")
+}
+
+func fmtConfidencePct(c *float64) string {
+	if c == nil {
+		return ""
+	}
+	return fmt.Sprintf("%d%%", int(*c*100+0.5))
+}
+
+func teamInitials(name string) string {
+	words := strings.Fields(strings.TrimSpace(name))
+	if len(words) == 0 {
+		return "?"
+	}
+	if len(words) == 1 {
+		r, _ := utf8.DecodeRuneInString(words[0])
+		return strings.ToUpper(string(r))
+	}
+	r1, _ := utf8.DecodeRuneInString(words[0])
+	r2, _ := utf8.DecodeRuneInString(words[1])
+	return strings.ToUpper(string(r1) + string(r2))
 }

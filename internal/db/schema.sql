@@ -15,6 +15,7 @@ CREATE TABLE IF NOT EXISTS questions (
 	media_url TEXT,
 	media_type TEXT,
 	correct_answer TEXT NOT NULL DEFAULT '',
+	accepted_answers TEXT NOT NULL DEFAULT '[]',
 	show_media_on_play INTEGER NOT NULL DEFAULT 0,
 	created_at TEXT DEFAULT CURRENT_TIMESTAMP,
 	FOREIGN KEY (round_id) REFERENCES rounds(id) ON DELETE CASCADE
@@ -24,6 +25,7 @@ CREATE TABLE IF NOT EXISTS teams (
 	id INTEGER PRIMARY KEY AUTOINCREMENT,
 	name TEXT NOT NULL,
 	code TEXT NOT NULL UNIQUE,
+	avatar_url TEXT NOT NULL DEFAULT '',
 	created_at TEXT DEFAULT CURRENT_TIMESTAMP
 );
 
@@ -34,6 +36,9 @@ CREATE TABLE IF NOT EXISTS answers (
 	text TEXT NOT NULL DEFAULT '',
 	points REAL,
 	grading TEXT,
+	ai_suggestion TEXT NOT NULL DEFAULT '',
+	ai_confidence REAL,
+	ai_source TEXT NOT NULL DEFAULT '',
 	created_at TEXT DEFAULT CURRENT_TIMESTAMP,
 	updated_at TEXT DEFAULT CURRENT_TIMESTAMP,
 	FOREIGN KEY (question_id) REFERENCES questions(id) ON DELETE CASCADE,
@@ -45,6 +50,7 @@ CREATE TABLE IF NOT EXISTS quiz_state (
 	id INTEGER PRIMARY KEY CHECK (id = 1),
 	active_question_id INTEGER,
 	active_round_id INTEGER,
+	progress_round_id INTEGER,
 	scoreboard_visible INTEGER NOT NULL DEFAULT 0,
 	scoreboard_revealed_count INTEGER NOT NULL DEFAULT 0,
 	quiz_started INTEGER NOT NULL DEFAULT 0,
@@ -57,4 +63,9 @@ CREATE TABLE IF NOT EXISTS messages (
 	text TEXT NOT NULL,
 	created_at TEXT DEFAULT CURRENT_TIMESTAMP,
 	FOREIGN KEY (team_id) REFERENCES teams(id) ON DELETE CASCADE
+);
+
+CREATE TABLE IF NOT EXISTS settings (
+	key TEXT PRIMARY KEY,
+	value TEXT NOT NULL DEFAULT ''
 );

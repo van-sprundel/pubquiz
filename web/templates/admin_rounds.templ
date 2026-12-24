@@ -104,7 +104,13 @@ templ AdminRoundsContent(rounds []db.Round, importMsg string, importErr bool) {
 					type="text"
 					name="correctAnswer"
 					placeholder={ t(ctx, "admin.rounds.correctAnswerPlaceholder") }
+					class="mb-1"
 				/>
+				<textarea
+					name="acceptedAnswers"
+					rows="2"
+					placeholder={ t(ctx, "admin.rounds.acceptedAnswersPlaceholder") }
+				></textarea>
 			</form>
 		</div>
 	}
@@ -142,10 +148,13 @@ templ AdminRoundsContent(rounds []db.Round, importMsg string, importErr bool) {
 										</span>
 									}
 								</div>
-								if question.CorrectAnswer != "" {
+								if question.CorrectAnswer != "" || len(question.AcceptedAnswers) > 0 {
 									<div class="question-key-preview">
 										@IconKey("12")
 										<span>{ question.CorrectAnswer }</span>
+										if len(question.AcceptedAnswers) > 0 {
+											<span class="accepted-count-pill">+{ fmt.Sprint(len(question.AcceptedAnswers)) } { t(ctx, "admin.rounds.acceptedShort") }</span>
+										}
 									</div>
 								}
 							</div>
@@ -270,6 +279,15 @@ templ AdminEditQuestionModal(q db.Question) {
 							value={ q.CorrectAnswer }
 							placeholder={ t(ctx, "admin.rounds.correctAnswerPlaceholder") }
 						/>
+					</div>
+					<div class="input-group">
+						<label for="edit-question-accepted">{ t(ctx, "admin.rounds.acceptedAnswersLabel") }</label>
+						<textarea
+							id="edit-question-accepted"
+							name="acceptedAnswers"
+							rows="3"
+							placeholder={ t(ctx, "admin.rounds.acceptedAnswersPlaceholder") }
+						>{ joinLines(q.AcceptedAnswers) }</textarea>
 					</div>
 					<div class="input-group">
 						<label for="edit-question-points">{ t(ctx, "common.points") }</label>

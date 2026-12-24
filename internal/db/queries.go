@@ -3,9 +3,12 @@ package db
 import (
 	"crypto/rand"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"math/big"
+	"sort"
+	"strings"
 )
 
 type Round struct {
@@ -32,6 +35,7 @@ type Question struct {
 	MediaURL        string
 	MediaType       string // "", "image", "video", "audio"
 	CorrectAnswer   string
+	AcceptedAnswers []string
 	ShowMediaOnPlay bool
 	CreatedAt       string
 }
@@ -47,32 +51,41 @@ type Team struct {
 	ID        int64
 	Name      string
 	Code      string
+	AvatarURL string
 	CreatedAt string
 }
 
 type Answer struct {
-	ID         int64
-	QuestionID int64
-	TeamID     int64
-	Text       string
-	Points     *float64
-	Grading    string // "", "correct", "wrong", "partial"
-	CreatedAt  string
-	UpdatedAt  string
+	ID           int64
+	QuestionID   int64
+	TeamID       int64
+	Text         string
+	Points       *float64
+	Grading      string // "", "correct", "wrong", "partial"
+	AISuggestion string // "", "correct", "wrong"
+	AIConfidence *float64
+	AISource     string // "", "exact", "typesafe"
+	CreatedAt    string
+	UpdatedAt    string
 }
 
 type TeamAnswerRow struct {
-	TeamID   int64
-	TeamName string
-	AnswerID *int64
-	Text     string
-	Points   *float64
-	Grading  string
+	TeamID       int64
+	TeamName     string
+	AvatarURL    string
+	AnswerID     *int64
+	Text         string
+	Points       *float64
+	Grading      string
+	AISuggestion string
+	AIConfidence *float64
+	AISource     string
 }
 
 type QuizState struct {
 	ActiveQuestionID        *int64
 	ActiveRoundID           *int64
+	ProgressRoundID         *int64
 	ScoreboardVisible       bool
 	ScoreboardRevealedCount int
 	QuizStarted             bool
@@ -82,22 +95,46 @@ type QuizState struct {
 type ScoreboardEntry struct {
 	TeamID      int64
 	TeamName    string
+	AvatarURL   string
 	TotalPoints float64
+}
+
+type RoundProgressTeam struct {
+	TeamID       int64
+	TeamName     string
+	AvatarURL    string
+	RoundScores  []float64 // score earned in each round (0..upToRound)
+	Cumulative   []float64 // cumulative score after each round
+	Ranks        []int     // 1-based rank after each round
+	CurrentRank  int
+	PreviousRank int // 0 if this is round 1
+	RankDelta    int // PreviousRank - CurrentRank (>0 = moved up, <0 = moved down)
+	RoundPoints  float64
+	TotalPoints  float64
+}
+
+type RoundProgressView struct {
+	Round      RoundView
+	Rounds     []Round // all rounds up to and including Round
+	Entries    []RoundProgressTeam
+	HasHistory bool // true when there is at least one previous round
 }
 
 type ChatMessage struct {
 	ID        int64
 	TeamID    int64
 	TeamName  string
+	AvatarURL string
 	Text      string
 	CreatedAt string
 }
 
 type ExportQuestion struct {
-	Text            string  `json:"text"`
-	MaxPoints       float64 `json:"maxPoints"`
-	CorrectAnswer   string  `json:"correctAnswer,omitempty"`
-	ShowMediaOnPlay bool    `json:"showMediaOnPlay,omitempty"`
+	Text            string   `json:"text"`
+	MaxPoints       float64  `json:"maxPoints"`
+	CorrectAnswer   string   `json:"correctAnswer,omitempty"`
+	AcceptedAnswers []string `json:"acceptedAnswers,omitempty"`
+	ShowMediaOnPlay bool     `json:"showMediaOnPlay,omitempty"`
 }
 
 type ExportRound struct {
@@ -214,6 +251,39 @@ func (s *Store) GetMediaURLsForRound(roundID int64) ([]string, error) {
 	return urls, rows.Err()
 }
 
+func encodeAcceptedAnswers(list []string) string {
+	clean := make([]string, 0, len(list))
+	seen := make(map[string]struct{}, len(list))
+	for _, s := range list {
+		s = strings.TrimSpace(s)
+		if s == "" {
+			continue
+		}
+		if _, ok := seen[s]; ok {
+			continue
+		}
+		seen[s] = struct{}{}
+		clean = append(clean, s)
+	}
+	raw, err := json.Marshal(clean)
+	if err != nil {
+		return "[]"
+	}
+	return string(raw)
+}
+
+func decodeAcceptedAnswers(raw string) []string {
+	raw = strings.TrimSpace(raw)
+	if raw == "" || raw == "[]" {
+		return nil
+	}
+	var out []string
+	if err := json.Unmarshal([]byte(raw), &out); err != nil {
+		return nil
+	}
+	return out
+}
+
 func (s *Store) DeleteRound(id int64) error {
 	_, err := s.db.Exec(`
 		UPDATE quiz_state
@@ -224,9 +294,13 @@ func (s *Store) DeleteRound(id int64) error {
 		active_round_id = CASE
 			WHEN active_round_id = ? THEN NULL
 			ELSE active_round_id
+		END,
+		progress_round_id = CASE
+			WHEN progress_round_id = ? THEN NULL
+			ELSE progress_round_id
 		END
 		WHERE id = 1
-	`, id, id)
+	`, id, id, id)
 	if err != nil {
 		return err
 	}
@@ -253,6 +327,7 @@ func (s *Store) ExportQuiz() (QuizExport, error) {
 				Text:            q.Text,
 				MaxPoints:       q.MaxPoints,
 				CorrectAnswer:   q.CorrectAnswer,
+				AcceptedAnswers: q.AcceptedAnswers,
 				ShowMediaOnPlay: q.ShowMediaOnPlay,
 			})
 		}
@@ -298,10 +373,11 @@ func (s *Store) ImportQuiz(data QuizExport) error {
 			if q.ShowMediaOnPlay {
 				showMedia = 1
 			}
+			acceptedJSON := encodeAcceptedAnswers(q.AcceptedAnswers)
 			if _, err := tx.Exec(`
-				INSERT INTO questions (round_id, text, max_points, order_num, correct_answer, show_media_on_play)
-				VALUES (?, ?, ?, ?, ?, ?)
-			`, roundID, q.Text, pts, qIdx, q.CorrectAnswer, showMedia); err != nil {
+				INSERT INTO questions (round_id, text, max_points, order_num, correct_answer, accepted_answers, show_media_on_play)
+				VALUES (?, ?, ?, ?, ?, ?, ?)
+			`, roundID, q.Text, pts, qIdx, q.CorrectAnswer, acceptedJSON, showMedia); err != nil {
 				return err
 			}
 		}
@@ -314,23 +390,25 @@ func (s *Store) ImportQuiz(data QuizExport) error {
 func scanQuestion(scan func(dest ...any) error) (Question, error) {
 	var q Question
 	var mediaURL, mediaType sql.NullString
+	var acceptedRaw string
 	var showMedia int
 	err := scan(
 		&q.ID, &q.RoundID, &q.Text, &q.MaxPoints, &q.OrderNum, &q.Status,
-		&mediaURL, &mediaType, &q.CorrectAnswer, &showMedia, &q.CreatedAt,
+		&mediaURL, &mediaType, &q.CorrectAnswer, &acceptedRaw, &showMedia, &q.CreatedAt,
 	)
 	if err != nil {
 		return Question{}, err
 	}
 	q.MediaURL = mediaURL.String
 	q.MediaType = mediaType.String
+	q.AcceptedAnswers = decodeAcceptedAnswers(acceptedRaw)
 	q.ShowMediaOnPlay = showMedia == 1
 	return q, nil
 }
 
 func (s *Store) GetAllQuestions() ([]Question, error) {
 	rows, err := s.db.Query(`
-		SELECT id, round_id, text, max_points, order_num, status, media_url, media_type, correct_answer, show_media_on_play, created_at
+		SELECT id, round_id, text, max_points, order_num, status, media_url, media_type, correct_answer, accepted_answers, show_media_on_play, created_at
 		FROM questions
 		ORDER BY round_id, order_num, id
 	`)
@@ -352,7 +430,7 @@ func (s *Store) GetAllQuestions() ([]Question, error) {
 
 func (s *Store) GetQuestion(id int64) (*Question, error) {
 	row := s.db.QueryRow(`
-		SELECT id, round_id, text, max_points, order_num, status, media_url, media_type, correct_answer, show_media_on_play, created_at
+		SELECT id, round_id, text, max_points, order_num, status, media_url, media_type, correct_answer, accepted_answers, show_media_on_play, created_at
 		FROM questions WHERE id = ?
 	`, id)
 	q, err := scanQuestion(row.Scan)
@@ -418,7 +496,7 @@ func (s *Store) GetNextQuestion(currentID *int64) (*ActiveQuestionView, error) {
 	return nil, nil
 }
 
-func (s *Store) CreateQuestion(roundID int64, text string, maxPoints float64, correctAnswer string) (Question, error) {
+func (s *Store) CreateQuestion(roundID int64, text string, maxPoints float64, correctAnswer string, acceptedAnswers ...string) (Question, error) {
 	if maxPoints <= 0 {
 		maxPoints = 1
 	}
@@ -426,15 +504,16 @@ func (s *Store) CreateQuestion(roundID int64, text string, maxPoints float64, co
 	if err := s.db.QueryRow(`SELECT COALESCE(MAX(order_num), -1) + 1 FROM questions WHERE round_id = ?`, roundID).Scan(&next); err != nil {
 		return Question{}, err
 	}
+	acceptedJSON := encodeAcceptedAnswers(acceptedAnswers)
 	row := s.db.QueryRow(`
-		INSERT INTO questions (round_id, text, max_points, order_num, correct_answer)
-		VALUES (?, ?, ?, ?, ?)
-		RETURNING id, round_id, text, max_points, order_num, status, media_url, media_type, correct_answer, show_media_on_play, created_at
-	`, roundID, text, maxPoints, next, correctAnswer)
+		INSERT INTO questions (round_id, text, max_points, order_num, correct_answer, accepted_answers)
+		VALUES (?, ?, ?, ?, ?, ?)
+		RETURNING id, round_id, text, max_points, order_num, status, media_url, media_type, correct_answer, accepted_answers, show_media_on_play, created_at
+	`, roundID, text, maxPoints, next, correctAnswer, acceptedJSON)
 	return scanQuestion(row.Scan)
 }
 
-func (s *Store) UpdateQuestion(id int64, text string, maxPoints float64, correctAnswer, mediaURL, mediaType string, showMediaOnPlay bool) error {
+func (s *Store) UpdateQuestion(id int64, text string, maxPoints float64, correctAnswer string, acceptedAnswers []string, mediaURL, mediaType string, showMediaOnPlay bool) error {
 	if maxPoints <= 0 {
 		maxPoints = 1
 	}
@@ -447,10 +526,25 @@ func (s *Store) UpdateQuestion(id int64, text string, maxPoints float64, correct
 	if showMediaOnPlay && mediaURL != "" {
 		showMedia = 1
 	}
+	acceptedJSON := encodeAcceptedAnswers(acceptedAnswers)
 	_, err := s.db.Exec(
-		`UPDATE questions SET text = ?, max_points = ?, correct_answer = ?, media_url = ?, media_type = ?, show_media_on_play = ? WHERE id = ?`,
-		text, maxPoints, correctAnswer, mURL, mType, showMedia, id,
+		`UPDATE questions SET text = ?, max_points = ?, correct_answer = ?, accepted_answers = ?, media_url = ?, media_type = ?, show_media_on_play = ? WHERE id = ?`,
+		text, maxPoints, correctAnswer, acceptedJSON, mURL, mType, showMedia, id,
 	)
+	return err
+}
+
+func (s *Store) AddAcceptedAnswer(questionID int64, answer string) error {
+	answer = strings.TrimSpace(answer)
+	if answer == "" {
+		return nil
+	}
+	q, err := s.GetQuestion(questionID)
+	if err != nil || q == nil {
+		return err
+	}
+	updated := append(q.AcceptedAnswers, answer)
+	_, err = s.db.Exec(`UPDATE questions SET accepted_answers = ? WHERE id = ?`, encodeAcceptedAnswers(updated), questionID)
 	return err
 }
 
@@ -498,7 +592,7 @@ func (s *Store) SetQuestionStatus(id int64, status string) error {
 // --- Teams ---
 
 func (s *Store) GetTeams() ([]Team, error) {
-	rows, err := s.db.Query(`SELECT id, name, code, created_at FROM teams ORDER BY name COLLATE NOCASE`)
+	rows, err := s.db.Query(`SELECT id, name, code, avatar_url, created_at FROM teams ORDER BY name COLLATE NOCASE`)
 	if err != nil {
 		return nil, err
 	}
@@ -507,7 +601,7 @@ func (s *Store) GetTeams() ([]Team, error) {
 	var teams []Team
 	for rows.Next() {
 		var t Team
-		if err := rows.Scan(&t.ID, &t.Name, &t.Code, &t.CreatedAt); err != nil {
+		if err := rows.Scan(&t.ID, &t.Name, &t.Code, &t.AvatarURL, &t.CreatedAt); err != nil {
 			return nil, err
 		}
 		teams = append(teams, t)
@@ -517,8 +611,8 @@ func (s *Store) GetTeams() ([]Team, error) {
 
 func (s *Store) GetTeamByCode(code string) (*Team, error) {
 	var t Team
-	err := s.db.QueryRow(`SELECT id, name, code, created_at FROM teams WHERE code = ?`, code).
-		Scan(&t.ID, &t.Name, &t.Code, &t.CreatedAt)
+	err := s.db.QueryRow(`SELECT id, name, code, avatar_url, created_at FROM teams WHERE code = ?`, code).
+		Scan(&t.ID, &t.Name, &t.Code, &t.AvatarURL, &t.CreatedAt)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, nil
 	}
@@ -530,8 +624,8 @@ func (s *Store) GetTeamByCode(code string) (*Team, error) {
 
 func (s *Store) GetTeamByID(id int64) (*Team, error) {
 	var t Team
-	err := s.db.QueryRow(`SELECT id, name, code, created_at FROM teams WHERE id = ?`, id).
-		Scan(&t.ID, &t.Name, &t.Code, &t.CreatedAt)
+	err := s.db.QueryRow(`SELECT id, name, code, avatar_url, created_at FROM teams WHERE id = ?`, id).
+		Scan(&t.ID, &t.Name, &t.Code, &t.AvatarURL, &t.CreatedAt)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, nil
 	}
@@ -565,15 +659,26 @@ func (s *Store) CreateTeam(name string) (Team, error) {
 
 	var t Team
 	err := s.db.QueryRow(
-		`INSERT INTO teams (name, code) VALUES (?, ?) RETURNING id, name, code, created_at`,
+		`INSERT INTO teams (name, code) VALUES (?, ?) RETURNING id, name, code, avatar_url, created_at`,
 		name, code,
-	).Scan(&t.ID, &t.Name, &t.Code, &t.CreatedAt)
+	).Scan(&t.ID, &t.Name, &t.Code, &t.AvatarURL, &t.CreatedAt)
 	return t, err
 }
 
 func (s *Store) UpdateTeam(id int64, name string) error {
 	_, err := s.db.Exec(`UPDATE teams SET name = ? WHERE id = ?`, name, id)
 	return err
+}
+
+func (s *Store) UpdateTeamAvatar(id int64, avatarURL string) error {
+	_, err := s.db.Exec(`UPDATE teams SET avatar_url = ? WHERE id = ?`, avatarURL, id)
+	return err
+}
+
+func (s *Store) CountAvatarReferences(avatarURL string) (int, error) {
+	var count int
+	err := s.db.QueryRow(`SELECT COUNT(*) FROM teams WHERE avatar_url = ?`, avatarURL).Scan(&count)
+	return count, err
 }
 
 func (s *Store) DeleteTeam(id int64) error {
@@ -590,10 +695,14 @@ func (s *Store) GetAnswersForQuestion(questionID int64) ([]TeamAnswerRow, error)
 		SELECT
 			t.id,
 			t.name,
+			t.avatar_url,
 			a.id,
 			COALESCE(a.text, ''),
 			a.points,
-			COALESCE(a.grading, '')
+			COALESCE(a.grading, ''),
+			COALESCE(a.ai_suggestion, ''),
+			a.ai_confidence,
+			COALESCE(a.ai_source, '')
 		FROM teams t
 		LEFT JOIN answers a ON t.id = a.team_id AND a.question_id = ?
 		ORDER BY
@@ -614,7 +723,12 @@ func (s *Store) GetAnswersForQuestion(questionID int64) ([]TeamAnswerRow, error)
 		var r TeamAnswerRow
 		var ansID sql.NullInt64
 		var pts sql.NullFloat64
-		if err := rows.Scan(&r.TeamID, &r.TeamName, &ansID, &r.Text, &pts, &r.Grading); err != nil {
+		var conf sql.NullFloat64
+		if err := rows.Scan(
+			&r.TeamID, &r.TeamName, &r.AvatarURL,
+			&ansID, &r.Text, &pts, &r.Grading,
+			&r.AISuggestion, &conf, &r.AISource,
+		); err != nil {
 			return nil, err
 		}
 		if ansID.Valid {
@@ -624,6 +738,10 @@ func (s *Store) GetAnswersForQuestion(questionID int64) ([]TeamAnswerRow, error)
 		if pts.Valid {
 			v := pts.Float64
 			r.Points = &v
+		}
+		if conf.Valid {
+			v := conf.Float64
+			r.AIConfidence = &v
 		}
 		out = append(out, r)
 	}
@@ -644,10 +762,14 @@ func (s *Store) GetTeamAnswer(questionID, teamID int64) (*Answer, error) {
 	var a Answer
 	var pts sql.NullFloat64
 	var grading sql.NullString
+	var conf sql.NullFloat64
 	err := s.db.QueryRow(`
-		SELECT id, question_id, team_id, text, points, grading, created_at, updated_at
+		SELECT id, question_id, team_id, text, points, grading, ai_suggestion, ai_confidence, ai_source, created_at, updated_at
 		FROM answers WHERE question_id = ? AND team_id = ?
-	`, questionID, teamID).Scan(&a.ID, &a.QuestionID, &a.TeamID, &a.Text, &pts, &grading, &a.CreatedAt, &a.UpdatedAt)
+	`, questionID, teamID).Scan(
+		&a.ID, &a.QuestionID, &a.TeamID, &a.Text, &pts, &grading,
+		&a.AISuggestion, &conf, &a.AISource, &a.CreatedAt, &a.UpdatedAt,
+	)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, nil
 	}
@@ -658,18 +780,47 @@ func (s *Store) GetTeamAnswer(questionID, teamID int64) (*Answer, error) {
 		v := pts.Float64
 		a.Points = &v
 	}
+	if conf.Valid {
+		v := conf.Float64
+		a.AIConfidence = &v
+	}
 	a.Grading = grading.String
 	return &a, nil
 }
 
-// UpsertAnswer saves or updates a team's answer and clears any prior grading.
+// UpsertAnswer saves or updates a team's answer and clears any prior grading or AI suggestion.
 func (s *Store) UpsertAnswer(questionID, teamID int64, text string) error {
 	_, err := s.db.Exec(`
 		INSERT INTO answers (question_id, team_id, text, updated_at)
 		VALUES (?, ?, ?, CURRENT_TIMESTAMP)
 		ON CONFLICT(question_id, team_id)
-		DO UPDATE SET text = excluded.text, points = NULL, grading = NULL, updated_at = CURRENT_TIMESTAMP
+		DO UPDATE SET text = excluded.text, points = NULL, grading = NULL, ai_suggestion = '', ai_confidence = NULL, ai_source = '', updated_at = CURRENT_TIMESTAMP
 	`, questionID, teamID, text)
+	return err
+}
+
+// SetAnswerAI records an AI/local suggestion and confidence score on an answer,
+// guarding on expectedText so a late async evaluation never overwrites a newer submission.
+// If autoGradePoints is non-nil and the answer is still ungraded, it also grades it.
+func (s *Store) SetAnswerAI(answerID int64, expectedText, suggestion string, confidence float64, source string, autoGrade string, autoGradePoints *float64) error {
+	if autoGrade != "" && autoGradePoints != nil {
+		_, err := s.db.Exec(`
+			UPDATE answers
+			SET ai_suggestion = ?,
+				ai_confidence = ?,
+				ai_source = ?,
+				grading = CASE WHEN grading IS NULL OR grading = '' THEN ? ELSE grading END,
+				points = CASE WHEN grading IS NULL OR grading = '' THEN ? ELSE points END,
+				updated_at = CURRENT_TIMESTAMP
+			WHERE id = ? AND text = ?
+		`, suggestion, confidence, source, autoGrade, *autoGradePoints, answerID, expectedText)
+		return err
+	}
+	_, err := s.db.Exec(`
+		UPDATE answers
+		SET ai_suggestion = ?, ai_confidence = ?, ai_source = ?
+		WHERE id = ? AND text = ?
+	`, suggestion, confidence, source, answerID, expectedText)
 	return err
 }
 
@@ -684,15 +835,47 @@ func (s *Store) GradeAnswer(answerID int64, grading string, points float64) (int
 	return questionID, err
 }
 
+func (s *Store) GradeAnswers(answerIDs []int64, grading string, points float64) (int64, error) {
+	if len(answerIDs) == 0 {
+		return 0, nil
+	}
+	tx, err := s.db.Begin()
+	if err != nil {
+		return 0, err
+	}
+	defer tx.Rollback()
+
+	var qID int64
+	for _, id := range answerIDs {
+		var curQ int64
+		if err := tx.QueryRow(`
+			UPDATE answers
+			SET grading = ?, points = ?, updated_at = CURRENT_TIMESTAMP
+			WHERE id = ?
+			RETURNING question_id
+		`, grading, points, id).Scan(&curQ); err != nil {
+			if errors.Is(err, sql.ErrNoRows) {
+				continue
+			}
+			return 0, err
+		}
+		qID = curQ
+	}
+	if err := tx.Commit(); err != nil {
+		return 0, err
+	}
+	return qID, nil
+}
+
 // --- Quiz State ---
 
 func (s *Store) GetQuizState() (QuizState, error) {
-	var activeQ, activeR sql.NullInt64
+	var activeQ, activeR, progressR sql.NullInt64
 	var sbVis, sbRev, started, chatVis int
 	err := s.db.QueryRow(`
-		SELECT active_question_id, active_round_id, scoreboard_visible, scoreboard_revealed_count, quiz_started, chat_visible
+		SELECT active_question_id, active_round_id, progress_round_id, scoreboard_visible, scoreboard_revealed_count, quiz_started, chat_visible
 		FROM quiz_state WHERE id = 1
-	`).Scan(&activeQ, &activeR, &sbVis, &sbRev, &started, &chatVis)
+	`).Scan(&activeQ, &activeR, &progressR, &sbVis, &sbRev, &started, &chatVis)
 	if err != nil {
 		return QuizState{}, err
 	}
@@ -710,6 +893,10 @@ func (s *Store) GetQuizState() (QuizState, error) {
 		v := activeR.Int64
 		st.ActiveRoundID = &v
 	}
+	if progressR.Valid {
+		v := progressR.Int64
+		st.ProgressRoundID = &v
+	}
 	return st, nil
 }
 
@@ -725,7 +912,7 @@ func (s *Store) StartQuestion(questionID int64) error {
 	}
 	if _, err := tx.Exec(`
 		UPDATE quiz_state
-		SET active_question_id = ?, active_round_id = NULL, quiz_started = 1, scoreboard_visible = 0, scoreboard_revealed_count = 0
+		SET active_question_id = ?, active_round_id = NULL, progress_round_id = NULL, quiz_started = 1, scoreboard_visible = 0, scoreboard_revealed_count = 0
 		WHERE id = 1
 	`, questionID); err != nil {
 		return err
@@ -736,14 +923,23 @@ func (s *Store) StartQuestion(questionID int64) error {
 func (s *Store) SetActiveRound(roundID int64) error {
 	_, err := s.db.Exec(`
 		UPDATE quiz_state
-		SET active_round_id = ?, active_question_id = NULL, scoreboard_visible = 0, scoreboard_revealed_count = 0
+		SET active_round_id = ?, active_question_id = NULL, progress_round_id = NULL, scoreboard_visible = 0, scoreboard_revealed_count = 0
+		WHERE id = 1
+	`, roundID)
+	return err
+}
+
+func (s *Store) SetProgressRound(roundID int64) error {
+	_, err := s.db.Exec(`
+		UPDATE quiz_state
+		SET progress_round_id = ?, active_question_id = NULL, active_round_id = NULL, scoreboard_visible = 0, scoreboard_revealed_count = 0
 		WHERE id = 1
 	`, roundID)
 	return err
 }
 
 func (s *Store) ClearActiveQuestion() error {
-	_, err := s.db.Exec(`UPDATE quiz_state SET active_question_id = NULL, active_round_id = NULL WHERE id = 1`)
+	_, err := s.db.Exec(`UPDATE quiz_state SET active_question_id = NULL, active_round_id = NULL, progress_round_id = NULL WHERE id = 1`)
 	return err
 }
 
@@ -752,7 +948,7 @@ func (s *Store) SetScoreboardVisible(visible bool) error {
 	if visible {
 		v = 1
 	}
-	_, err := s.db.Exec(`UPDATE quiz_state SET scoreboard_visible = ?, scoreboard_revealed_count = 0 WHERE id = 1`, v)
+	_, err := s.db.Exec(`UPDATE quiz_state SET scoreboard_visible = ?, scoreboard_revealed_count = 0, progress_round_id = CASE WHEN ? = 1 THEN NULL ELSE progress_round_id END WHERE id = 1`, v, v)
 	return err
 }
 
@@ -782,7 +978,7 @@ func (s *Store) ResetQuizState() error {
 
 	if _, err := tx.Exec(`
 		UPDATE quiz_state
-		SET active_question_id = NULL, active_round_id = NULL, scoreboard_visible = 0, scoreboard_revealed_count = 0, quiz_started = 0
+		SET active_question_id = NULL, active_round_id = NULL, progress_round_id = NULL, scoreboard_visible = 0, scoreboard_revealed_count = 0, quiz_started = 0
 		WHERE id = 1
 	`); err != nil {
 		return err
@@ -808,7 +1004,7 @@ func (s *Store) WipeAnswersAndMessages() error {
 	}
 	if _, err := tx.Exec(`
 		UPDATE quiz_state
-		SET active_question_id = NULL, active_round_id = NULL, scoreboard_visible = 0, scoreboard_revealed_count = 0, quiz_started = 0
+		SET active_question_id = NULL, active_round_id = NULL, progress_round_id = NULL, scoreboard_visible = 0, scoreboard_revealed_count = 0, quiz_started = 0
 		WHERE id = 1
 	`); err != nil {
 		return err
@@ -819,14 +1015,14 @@ func (s *Store) WipeAnswersAndMessages() error {
 	return tx.Commit()
 }
 
-// --- Scoreboard ---
+// --- Scoreboard & Round Progress ---
 
 func (s *Store) GetScoreboard() ([]ScoreboardEntry, error) {
 	rows, err := s.db.Query(`
-		SELECT t.id, t.name, COALESCE(SUM(a.points), 0) AS total_points
+		SELECT t.id, t.name, t.avatar_url, COALESCE(SUM(a.points), 0) AS total_points
 		FROM teams t
 		LEFT JOIN answers a ON t.id = a.team_id AND a.points IS NOT NULL
-		GROUP BY t.id, t.name
+		GROUP BY t.id, t.name, t.avatar_url
 		ORDER BY total_points DESC, t.name COLLATE NOCASE
 	`)
 	if err != nil {
@@ -837,12 +1033,142 @@ func (s *Store) GetScoreboard() ([]ScoreboardEntry, error) {
 	var out []ScoreboardEntry
 	for rows.Next() {
 		var e ScoreboardEntry
-		if err := rows.Scan(&e.TeamID, &e.TeamName, &e.TotalPoints); err != nil {
+		if err := rows.Scan(&e.TeamID, &e.TeamName, &e.AvatarURL, &e.TotalPoints); err != nil {
 			return nil, err
 		}
 		out = append(out, e)
 	}
 	return out, rows.Err()
+}
+
+// GetRoundProgress computes cumulative scores and rank trajectories for all teams
+// across all rounds in quiz order up to and including upToRoundID.
+func (s *Store) GetRoundProgress(upToRoundID int64) (*RoundProgressView, error) {
+	targetRound, err := s.GetRoundView(upToRoundID)
+	if err != nil || targetRound == nil {
+		return nil, err
+	}
+
+	allRounds, err := s.GetRounds()
+	if err != nil {
+		return nil, err
+	}
+	var included []Round
+	for _, r := range allRounds {
+		included = append(included, r)
+		if r.ID == upToRoundID {
+			break
+		}
+	}
+	if len(included) == 0 {
+		return nil, nil
+	}
+
+	teams, err := s.GetTeams()
+	if err != nil {
+		return nil, err
+	}
+
+	// Fetch per-(team, round) points in one query.
+	rows, err := s.db.Query(`
+		SELECT a.team_id, q.round_id, COALESCE(SUM(a.points), 0)
+		FROM answers a
+		JOIN questions q ON a.question_id = q.id
+		WHERE a.points IS NOT NULL
+		GROUP BY a.team_id, q.round_id
+	`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	roundPoints := make(map[int64]map[int64]float64)
+	for rows.Next() {
+		var tid, rid int64
+		var pts float64
+		if err := rows.Scan(&tid, &rid, &pts); err != nil {
+			return nil, err
+		}
+		if roundPoints[tid] == nil {
+			roundPoints[tid] = make(map[int64]float64)
+		}
+		roundPoints[tid][rid] = pts
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+
+	numRounds := len(included)
+	entries := make([]RoundProgressTeam, len(teams))
+	for i, t := range teams {
+		rScores := make([]float64, numRounds)
+		cum := make([]float64, numRounds)
+		running := 0.0
+		for rIdx, r := range included {
+			pts := 0.0
+			if m := roundPoints[t.ID]; m != nil {
+				pts = m[r.ID]
+			}
+			rScores[rIdx] = pts
+			running += pts
+			cum[rIdx] = running
+		}
+		entries[i] = RoundProgressTeam{
+			TeamID:      t.ID,
+			TeamName:    t.Name,
+			AvatarURL:   t.AvatarURL,
+			RoundScores: rScores,
+			Cumulative:  cum,
+			Ranks:       make([]int, numRounds),
+			RoundPoints: rScores[numRounds-1],
+			TotalPoints: cum[numRounds-1],
+		}
+	}
+
+	// Compute 1-based competition ranks after each round.
+	for rIdx := 0; rIdx < numRounds; rIdx++ {
+		order := make([]int, len(entries))
+		for i := range entries {
+			order[i] = i
+		}
+		sort.SliceStable(order, func(a, b int) bool {
+			pa, pb := entries[order[a]].Cumulative[rIdx], entries[order[b]].Cumulative[rIdx]
+			if pa != pb {
+				return pa > pb
+			}
+			return strings.ToLower(entries[order[a]].TeamName) < strings.ToLower(entries[order[b]].TeamName)
+		})
+		for pos, idx := range order {
+			if pos > 0 && entries[order[pos-1]].Cumulative[rIdx] == entries[idx].Cumulative[rIdx] {
+				entries[idx].Ranks[rIdx] = entries[order[pos-1]].Ranks[rIdx]
+			} else {
+				entries[idx].Ranks[rIdx] = pos + 1
+			}
+		}
+	}
+
+	// Sort final standings by cumulative points DESC, then name.
+	sort.SliceStable(entries, func(a, b int) bool {
+		if entries[a].TotalPoints != entries[b].TotalPoints {
+			return entries[a].TotalPoints > entries[b].TotalPoints
+		}
+		return strings.ToLower(entries[a].TeamName) < strings.ToLower(entries[b].TeamName)
+	})
+
+	for i := range entries {
+		entries[i].CurrentRank = entries[i].Ranks[numRounds-1]
+		if numRounds >= 2 {
+			entries[i].PreviousRank = entries[i].Ranks[numRounds-2]
+			entries[i].RankDelta = entries[i].PreviousRank - entries[i].CurrentRank
+		}
+	}
+
+	return &RoundProgressView{
+		Round:      *targetRound,
+		Rounds:     included,
+		Entries:    entries,
+		HasHistory: numRounds >= 2,
+	}, nil
 }
 
 // --- Messages ---
@@ -858,13 +1184,14 @@ func (s *Store) CreateMessage(teamID int64, text string) (ChatMessage, error) {
 		return ChatMessage{}, err
 	}
 
-	var teamName string
-	_ = s.db.QueryRow(`SELECT name FROM teams WHERE id = ?`, teamID).Scan(&teamName)
+	var teamName, avatarURL string
+	_ = s.db.QueryRow(`SELECT name, avatar_url FROM teams WHERE id = ?`, teamID).Scan(&teamName, &avatarURL)
 
 	return ChatMessage{
 		ID:        id,
 		TeamID:    teamID,
 		TeamName:  teamName,
+		AvatarURL: avatarURL,
 		Text:      text,
 		CreatedAt: createdAt,
 	}, nil
@@ -880,8 +1207,8 @@ func (s *Store) GetRecentMessages(limit int) ([]ChatMessage, error) {
 		limit = 100
 	}
 	rows, err := s.db.Query(`
-		SELECT id, team_id, team_name, text, created_at FROM (
-			SELECT m.id, m.team_id, t.name AS team_name, m.text, m.created_at
+		SELECT id, team_id, team_name, avatar_url, text, created_at FROM (
+			SELECT m.id, m.team_id, t.name AS team_name, t.avatar_url AS avatar_url, m.text, m.created_at
 			FROM messages m
 			JOIN teams t ON m.team_id = t.id
 			ORDER BY m.id DESC
@@ -896,10 +1223,47 @@ func (s *Store) GetRecentMessages(limit int) ([]ChatMessage, error) {
 	var out []ChatMessage
 	for rows.Next() {
 		var m ChatMessage
-		if err := rows.Scan(&m.ID, &m.TeamID, &m.TeamName, &m.Text, &m.CreatedAt); err != nil {
+		if err := rows.Scan(&m.ID, &m.TeamID, &m.TeamName, &m.AvatarURL, &m.Text, &m.CreatedAt); err != nil {
 			return nil, err
 		}
 		out = append(out, m)
+	}
+	return out, rows.Err()
+}
+
+// --- Settings ---
+
+func (s *Store) GetSetting(key string) (string, error) {
+	var val string
+	err := s.db.QueryRow(`SELECT value FROM settings WHERE key = ?`, key).Scan(&val)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", nil
+	}
+	return val, err
+}
+
+func (s *Store) SetSetting(key, value string) error {
+	_, err := s.db.Exec(`
+		INSERT INTO settings (key, value) VALUES (?, ?)
+		ON CONFLICT(key) DO UPDATE SET value = excluded.value
+	`, key, value)
+	return err
+}
+
+func (s *Store) GetAllSettings() (map[string]string, error) {
+	rows, err := s.db.Query(`SELECT key, value FROM settings`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	out := make(map[string]string)
+	for rows.Next() {
+		var k, v string
+		if err := rows.Scan(&k, &v); err != nil {
+			return nil, err
+		}
+		out[k] = v
 	}
 	return out, rows.Err()
 }

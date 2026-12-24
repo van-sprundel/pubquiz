@@ -67,10 +67,16 @@ func (s *Store) migrate() error {
 		`ALTER TABLE questions ADD COLUMN media_url TEXT`,
 		`ALTER TABLE questions ADD COLUMN media_type TEXT`,
 		`ALTER TABLE questions ADD COLUMN correct_answer TEXT NOT NULL DEFAULT ''`,
+		`ALTER TABLE questions ADD COLUMN accepted_answers TEXT NOT NULL DEFAULT '[]'`,
 		`ALTER TABLE questions ADD COLUMN show_media_on_play INTEGER NOT NULL DEFAULT 0`,
+		`ALTER TABLE teams ADD COLUMN avatar_url TEXT NOT NULL DEFAULT ''`,
+		`ALTER TABLE answers ADD COLUMN ai_suggestion TEXT NOT NULL DEFAULT ''`,
+		`ALTER TABLE answers ADD COLUMN ai_confidence REAL`,
+		`ALTER TABLE answers ADD COLUMN ai_source TEXT NOT NULL DEFAULT ''`,
 		`ALTER TABLE quiz_state ADD COLUMN quiz_started INTEGER NOT NULL DEFAULT 0`,
 		`ALTER TABLE quiz_state ADD COLUMN scoreboard_revealed_count INTEGER NOT NULL DEFAULT 0`,
 		`ALTER TABLE quiz_state ADD COLUMN active_round_id INTEGER`,
+		`ALTER TABLE quiz_state ADD COLUMN progress_round_id INTEGER`,
 		`ALTER TABLE quiz_state ADD COLUMN chat_visible INTEGER NOT NULL DEFAULT 1`,
 	}
 	for _, stmt := range alterStmts {
@@ -78,8 +84,8 @@ func (s *Store) migrate() error {
 	}
 
 	if _, err := s.db.Exec(`
-		INSERT OR IGNORE INTO quiz_state (id, active_question_id, active_round_id, scoreboard_visible, scoreboard_revealed_count, quiz_started, chat_visible)
-		VALUES (1, NULL, NULL, 0, 0, 0, 1)
+		INSERT OR IGNORE INTO quiz_state (id, active_question_id, active_round_id, progress_round_id, scoreboard_visible, scoreboard_revealed_count, quiz_started, chat_visible)
+		VALUES (1, NULL, NULL, NULL, 0, 0, 0, 1)
 	`); err != nil {
 		return fmt.Errorf("init quiz_state: %w", err)
 	}

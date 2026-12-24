@@ -81,7 +81,10 @@ templ AdminScoreboardContent(state db.QuizState, entries []db.ScoreboardEntry) {
 				for i, entry := range entries {
 					<div class="scoreboard-row">
 						<span class="rank tabular">#{ fmt.Sprint(i + 1) }</span>
-						<span class="team">{ entry.TeamName }</span>
+						<span class="team flex items-center gap-sm">
+							@TeamAvatar(entry.TeamName, entry.AvatarURL, "sm")
+							<span>{ entry.TeamName }</span>
+						</span>
 						<span class="points tabular">{ fmtPoints(entry.TotalPoints) } { t(ctx, "common.points") }</span>
 					</div>
 				}

@@ -10,12 +10,12 @@ import (
 )
 
 func (h *Handler) displayPage(w http.ResponseWriter, r *http.Request) {
-	state, activeQ, activeRound, scoreboard, err := h.loadDisplayState()
+	state, activeQ, activeRound, roundProgress, scoreboard, err := h.loadDisplayState()
 	if err != nil {
 		http.Error(w, "failed to load display state", http.StatusInternalServerError)
 		return
 	}
-	render(w, r, http.StatusOK, templates.DisplayPage(state, activeQ, activeRound, scoreboard))
+	render(w, r, http.StatusOK, templates.DisplayPage(state, activeQ, activeRound, roundProgress, scoreboard))
 }
 
 func (h *Handler) displayEvents(w http.ResponseWriter, r *http.Request) {
@@ -24,42 +24,49 @@ func (h *Handler) displayEvents(w http.ResponseWriter, r *http.Request) {
 	hub.ServeSSE(w, r, client)
 }
 
-func (h *Handler) loadDisplayState() (db.QuizState, *db.ActiveQuestionView, *db.RoundView, []db.ScoreboardEntry, error) {
+func (h *Handler) loadDisplayState() (db.QuizState, *db.ActiveQuestionView, *db.RoundView, *db.RoundProgressView, []db.ScoreboardEntry, error) {
 	state, err := h.store.GetQuizState()
 	if err != nil {
-		return db.QuizState{}, nil, nil, nil, err
+		return db.QuizState{}, nil, nil, nil, nil, err
 	}
 	var activeQ *db.ActiveQuestionView
 	if state.ActiveQuestionID != nil {
 		activeQ, err = h.store.GetQuestionView(*state.ActiveQuestionID)
 		if err != nil {
-			return db.QuizState{}, nil, nil, nil, err
+			return db.QuizState{}, nil, nil, nil, nil, err
 		}
 	}
 	var activeRound *db.RoundView
 	if state.ActiveRoundID != nil {
 		activeRound, err = h.store.GetRoundView(*state.ActiveRoundID)
 		if err != nil {
-			return db.QuizState{}, nil, nil, nil, err
+			return db.QuizState{}, nil, nil, nil, nil, err
+		}
+	}
+	var roundProgress *db.RoundProgressView
+	if state.ProgressRoundID != nil && !state.ScoreboardVisible {
+		roundProgress, err = h.store.GetRoundProgress(*state.ProgressRoundID)
+		if err != nil {
+			return db.QuizState{}, nil, nil, nil, nil, err
 		}
 	}
 	var scoreboard []db.ScoreboardEntry
 	if state.ScoreboardVisible {
 		scoreboard, err = h.store.GetScoreboard()
 		if err != nil {
-			return db.QuizState{}, nil, nil, nil, err
+			return db.QuizState{}, nil, nil, nil, nil, err
 		}
 	}
-	return state, activeQ, activeRound, scoreboard, nil
+	return state, activeQ, activeRound, roundProgress, scoreboard, nil
 }
 
 func (h *Handler) broadcastDisplayStage() {
-	state, activeQ, activeRound, scoreboard, err := h.loadDisplayState()
+	state, activeQ, activeRound, roundProgress, scoreboard, err := h.loadDisplayState()
 	if err != nil {
 		return
 	}
 	h.hub.BroadcastByLocale(hub.TopicDisplay, "display-stage", func(loc string) string {
-		return renderString(loc, templates.DisplayMain(state, activeQ, activeRound, scoreboard))
+		return renderString(loc, templates.DisplayMain(state, activeQ, activeRound, roundProgress, scoreboard))
 	})
 }
 

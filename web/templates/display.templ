@@ -2,14 +2,16 @@ package templates
 
 import (
 	"fmt"
+	"strings"
+
 	"pubquiz/internal/db"
 )
 
-templ DisplayPage(state db.QuizState, activeQ *db.ActiveQuestionView, activeRound *db.RoundView, scoreboard []db.ScoreboardEntry) {
+templ DisplayPage(state db.QuizState, activeQ *db.ActiveQuestionView, activeRound *db.RoundView, roundProgress *db.RoundProgressView, scoreboard []db.ScoreboardEntry) {
 	@Layout(t(ctx, "display.title") + " - " + t(ctx, "home.title")) {
 		<div class="display-page" hx-ext="sse" sse-connect="/events/display">
 			<div id="display-main" class="display-main" sse-swap="display-stage" hx-swap="innerHTML">
-				@DisplayMain(state, activeQ, activeRound, scoreboard)
+				@DisplayMain(state, activeQ, activeRound, roundProgress, scoreboard)
 			</div>
 			<!-- Hidden SSE sinks for targeted OOB updates -->
 			<div style="display:none;" sse-swap="question-status" hx-swap="innerHTML"></div>
@@ -27,7 +29,7 @@ templ DisplayPage(state db.QuizState, activeQ *db.ActiveQuestionView, activeRoun
 	}
 }
 
-templ DisplayMain(state db.QuizState, activeQ *db.ActiveQuestionView, activeRound *db.RoundView, scoreboard []db.ScoreboardEntry) {
+templ DisplayMain(state db.QuizState, activeQ *db.ActiveQuestionView, activeRound *db.RoundView, roundProgress *db.RoundProgressView, scoreboard []db.ScoreboardEntry) {
 	if state.ScoreboardVisible {
 		<div class="scoreboard-display">
 			<h1 class="scoreboard-title">{ t(ctx, "scoreboard.title") }</h1>
@@ -41,6 +43,8 @@ templ DisplayMain(state db.QuizState, activeQ *db.ActiveQuestionView, activeRoun
 				}
 			</div>
 		</div>
+	} else if roundProgress != nil {
+		@DisplayRoundProgress(roundProgress)
 	} else if activeQ != nil {
 		<div class="question-display-full">
 			<div class="question-header">
@@ -96,6 +100,173 @@ templ DisplayMain(state db.QuizState, activeQ *db.ActiveQuestionView, activeRoun
 	}
 }
 
+templ DisplayRoundProgress(progress *db.RoundProgressView) {
+	<div class="progress-display">
+		<div class="progress-header">
+			<span class="round-splash-kicker tabular">
+				{ t(ctx, "display.roundPrefix") } { fmt.Sprint(progress.Round.RoundNumber) }
+			</span>
+			<h1 class="progress-title">
+				{ t(ctx, "display.standingsAfter") } { progress.Round.Name }
+			</h1>
+		</div>
+		if len(progress.Entries) == 0 {
+			<p class="no-scores">{ t(ctx, "scoreboard.noScores") }</p>
+		} else {
+			if progress.HasHistory {
+				<div class="progress-chart-card">
+					@DisplayBumpChart(progress)
+				</div>
+			}
+			<div class="progress-list">
+				for idx, entry := range progress.Entries {
+					<div class={ "progress-row", rankClass(idx) }>
+						<span class="rank tabular">#{ fmt.Sprint(entry.CurrentRank) }</span>
+						<span class="progress-delta-col tabular">
+							if progress.HasHistory {
+								if entry.RankDelta > 0 {
+									<span class="rank-delta up">▲ { fmt.Sprint(entry.RankDelta) }</span>
+								} else if entry.RankDelta < 0 {
+									<span class="rank-delta down">▼ { fmt.Sprint(-entry.RankDelta) }</span>
+								} else {
+									<span class="rank-delta flat">—</span>
+								}
+							}
+						</span>
+						@TeamAvatar(entry.TeamName, entry.AvatarURL, "md")
+						<span class="team-name">{ entry.TeamName }</span>
+						<span class="progress-round-breakdown tabular">
+							for rIdx, rPts := range entry.RoundScores {
+								<span class={ "round-score-pill", templ.KV("is-latest", rIdx == len(entry.RoundScores)-1) }>
+									R{ fmt.Sprint(rIdx + 1) }: { fmtPoints(rPts) }
+								</span>
+							}
+						</span>
+						<span class="points tabular">{ fmtPoints(entry.TotalPoints) }</span>
+					</div>
+				}
+			</div>
+		}
+	</div>
+}
+
+var bumpChartColors = []string{
+	"#F29224",
+	"#9DD6DD",
+	"#4ade80",
+	"#f472b6",
+	"#facc15",
+	"#a78bfa",
+	"#fb7185",
+	"#38bdf8",
+	"#34d399",
+	"#fb923c",
+}
+
+func bumpChartColor(idx int) string {
+	return bumpChartColors[idx%len(bumpChartColors)]
+}
+
+func bumpChartX(rIdx, totalRounds int) float64 {
+	const leftPad = 60.0
+	const rightPad = 170.0
+	const totalW = 760.0
+	if totalRounds <= 1 {
+		return leftPad
+	}
+	usable := totalW - leftPad - rightPad
+	return leftPad + usable*float64(rIdx)/float64(totalRounds-1)
+}
+
+func bumpChartY(rank, totalTeams int) float64 {
+	const topPad = 36.0
+	const rowH = 34.0
+	if rank < 1 {
+		rank = 1
+	}
+	if rank > totalTeams {
+		rank = totalTeams
+	}
+	return topPad + float64(rank-1)*rowH
+}
+
+func bumpChartHeight(totalTeams int) int {
+	h := 56 + totalTeams*34
+	if h < 140 {
+		h = 140
+	}
+	return h
+}
+
+func bumpChartPointsAttr(ranks []int, totalRounds, totalTeams int) string {
+	parts := make([]string, len(ranks))
+	for i, rk := range ranks {
+		parts[i] = fmt.Sprintf("%.1f,%.1f", bumpChartX(i, totalRounds), bumpChartY(rk, totalTeams))
+	}
+	return strings.Join(parts, " ")
+}
+
+templ DisplayBumpChart(progress *db.RoundProgressView) {
+	<svg
+		class="bump-chart-svg"
+		viewBox={ fmt.Sprintf("0 0 760 %d", bumpChartHeight(len(progress.Entries))) }
+		role="img"
+		aria-label="Rank movement across rounds"
+	>
+		<!-- Round columns & labels -->
+		for rIdx := range progress.Rounds {
+			<line
+				x1={ fmt.Sprintf("%.1f", bumpChartX(rIdx, len(progress.Rounds))) }
+				y1="22"
+				x2={ fmt.Sprintf("%.1f", bumpChartX(rIdx, len(progress.Rounds))) }
+				y2={ fmt.Sprintf("%d", bumpChartHeight(len(progress.Entries))-16) }
+				stroke="rgba(255,255,255,0.14)"
+				stroke-dasharray="4 4"
+			></line>
+			<text
+				x={ fmt.Sprintf("%.1f", bumpChartX(rIdx, len(progress.Rounds))) }
+				y="16"
+				text-anchor="middle"
+				fill="rgba(255,255,255,0.75)"
+				font-size="12"
+				font-weight="600"
+			>
+				R{ fmt.Sprint(rIdx + 1) }
+			</text>
+		}
+		<!-- Team trajectories -->
+		for tIdx, entry := range progress.Entries {
+			<polyline
+				fill="none"
+				stroke={ bumpChartColor(tIdx) }
+				stroke-width="3.2"
+				stroke-linecap="round"
+				stroke-linejoin="round"
+				points={ bumpChartPointsAttr(entry.Ranks, len(progress.Rounds), len(progress.Entries)) }
+			></polyline>
+			for rIdx, rk := range entry.Ranks {
+				<circle
+					cx={ fmt.Sprintf("%.1f", bumpChartX(rIdx, len(progress.Rounds))) }
+					cy={ fmt.Sprintf("%.1f", bumpChartY(rk, len(progress.Entries))) }
+					r="5.5"
+					fill={ bumpChartColor(tIdx) }
+					stroke="#092b3a"
+					stroke-width="2"
+				></circle>
+			}
+			<text
+				x={ fmt.Sprintf("%.1f", bumpChartX(len(progress.Rounds)-1, len(progress.Rounds))+14) }
+				y={ fmt.Sprintf("%.1f", bumpChartY(entry.CurrentRank, len(progress.Entries))+4) }
+				fill="#ffffff"
+				font-size="13"
+				font-weight="600"
+			>
+				#{ fmt.Sprint(entry.CurrentRank) } { entry.TeamName }
+			</text>
+		}
+	</svg>
+}
+
 templ DisplayQuestionStatus(locked bool, oob bool) {
 	<span
 		id="display-question-status"
@@ -121,6 +292,7 @@ templ DisplayScoreboardRow(index int, total int, entry db.ScoreboardEntry, revea
 		class={ "scoreboard-entry", rankClass(index), templ.KV("revealed", revealed), templ.KV("hidden", !revealed) }
 	>
 		<span class="rank tabular">#{ fmt.Sprint(index + 1) }</span>
+		@TeamAvatar(entry.TeamName, entry.AvatarURL, "md")
 		<span class="team-name">{ entry.TeamName }</span>
 		<span class="points tabular">{ fmtPoints(entry.TotalPoints) }</span>
 	</div>
@@ -136,7 +308,10 @@ templ DisplayScoreboardRevealRows(entries []db.ScoreboardEntry, indices []int, r
 
 templ DisplayChatToast(msg db.ChatMessage) {
 	<div id={ displayMsgID(msg.ID) } class="chat-toast" data-auto-dismiss="10000">
-		<strong>{ msg.TeamName }</strong>
+		<div class="chat-toast-header">
+			@TeamAvatar(msg.TeamName, msg.AvatarURL, "xs")
+			<strong>{ msg.TeamName }</strong>
+		</div>
 		<span>{ msg.Text }</span>
 	</div>
 }

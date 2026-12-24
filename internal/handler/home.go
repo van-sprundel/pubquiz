@@ -39,6 +39,12 @@ func (h *Handler) joinTeam(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) createTeamPublic(w http.ResponseWriter, r *http.Request) {
+	isMultipart := strings.HasPrefix(r.Header.Get("Content-Type"), "multipart/form-data")
+	if isMultipart {
+		r.Body = http.MaxBytesReader(w, r.Body, maxAvatarBytes)
+		_ = r.ParseMultipartForm(maxAvatarBytes)
+	}
+
 	name := strings.TrimSpace(r.FormValue("name"))
 	if name == "" || len([]rune(name)) > 50 {
 		render(w, r, http.StatusBadRequest, templates.HomePage("create", i18n.T(r.Context(), "home.teamNameRequired"), "", name))
@@ -59,6 +65,17 @@ func (h *Handler) createTeamPublic(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		render(w, r, http.StatusInternalServerError, templates.HomePage("create", i18n.T(r.Context(), "home.createFailed"), "", name))
 		return
+	}
+
+	if isMultipart {
+		if file, header, err := r.FormFile("avatar"); err == nil {
+			defer file.Close()
+			if urlPath, _, errMsg := h.saveUploadedFile(file, header, true); errMsg == "" && urlPath != "" {
+				if err := h.store.UpdateTeamAvatar(team.ID, urlPath); err == nil {
+					team.AvatarURL = urlPath
+				}
+			}
+		}
 	}
 
 	h.auth.SetTeamCookie(w, team)
