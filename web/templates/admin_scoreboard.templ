@@ -13,62 +13,16 @@ templ AdminScoreboardContent(state db.QuizState, entries []db.ScoreboardEntry) {
 		hx-trigger="sse:teams-changed, sse:scores-updated, sse:scoreboard-updated"
 		hx-swap="outerHTML"
 	>
-		<div class="sidebar-sb-controls">
-			<div class="flex gap-sm flex-wrap items-center">
-				<button
-					type="button"
-					class={ "small", templ.KV("secondary", state.ScoreboardVisible), templ.KV("accent", !state.ScoreboardVisible) }
-					hx-post="/admin/scoreboard/toggle"
-					hx-target="#scoreboard-content"
-					hx-swap="outerHTML"
-				>
-					@IconTrophy("14")
-					if state.ScoreboardVisible {
-						<span>{ t(ctx, "admin.live.hideScoreboard") }</span>
-					} else {
-						<span>{ t(ctx, "admin.live.showScoreboard") }</span>
-					}
-				</button>
-				if state.ScoreboardVisible && len(entries) > 0 {
+		if state.ScoreboardVisible && len(entries) > 0 {
+			<div class="sidebar-sb-controls">
+				<div class="flex justify-between items-center gap-sm flex-wrap">
+					<span class="badge active">{ t(ctx, "admin.live.scoreboardLive") }</span>
 					<span class="sidebar-reveal-pill tabular">
 						{ fmt.Sprintf("%d / %d", state.ScoreboardRevealedCount, len(entries)) } { t(ctx, "admin.live.revealedCount") }
 					</span>
-				}
-			</div>
-			if state.ScoreboardVisible && len(entries) > 0 {
-				<div class="flex gap-sm flex-wrap mt-1">
-					<button
-						type="button"
-						class="small"
-						data-reveal-next="sidebar"
-						hx-post="/admin/scoreboard/reveal/next"
-						hx-target="#scoreboard-content"
-						hx-swap="outerHTML"
-					>
-						{ t(ctx, "scoreboard.revealNext") }
-					</button>
-					<button
-						type="button"
-						class="small secondary"
-						hx-post="/admin/scoreboard/reveal/all"
-						hx-target="#scoreboard-content"
-						hx-swap="outerHTML"
-					>
-						{ t(ctx, "scoreboard.revealAll") }
-					</button>
-					<button
-						type="button"
-						class="small secondary"
-						hx-post="/admin/scoreboard/reveal/reset"
-						hx-target="#scoreboard-content"
-						hx-swap="outerHTML"
-					>
-						{ t(ctx, "scoreboard.reset") }
-					</button>
 				</div>
-				<p class="text-muted sidebar-hint">{ t(ctx, "admin.scoreboard.spaceHint") }</p>
-			}
-		</div>
+			</div>
+		}
 		if len(entries) == 0 {
 			<p class="text-muted sidebar-empty">{ t(ctx, "admin.scoreboard.noScores") }</p>
 		} else {

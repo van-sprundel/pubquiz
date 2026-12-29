@@ -61,7 +61,7 @@ templ AdminTeamsCard(teams []db.Team, connected map[int64]bool, includeCountOOB 
 						</button>
 						<button
 							type="button"
-							class="small danger icon-only"
+							class="small danger-ghost icon-only"
 							hx-delete={ fmt.Sprintf("/admin/teams/%d", team.ID) }
 							hx-target="#teams-list-card"
 							hx-swap="outerHTML"

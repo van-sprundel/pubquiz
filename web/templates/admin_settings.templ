@@ -20,7 +20,7 @@ type AdminSettingsViewData struct {
 
 templ AdminSettingsPage(data AdminSettingsViewData) {
 	@AdminLayout("settings", data.TeamCount) {
-		<div id="settings-content">
+		<div id="settings-content" class="admin-narrow">
 			@AdminSettingsContent(data)
 		</div>
 	}

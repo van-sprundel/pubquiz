@@ -96,7 +96,9 @@ templ AdminLiveStageBar(data AdminLiveViewData) {
 						<strong>{ data.ActiveQ.RoundName } · <span class="tabular">Q{ fmt.Sprint(data.ActiveQ.QuestionNumber) }</span></strong>
 						@AdminAnswerCounter(data.ActiveQ.ID, data.SubmittedCount, data.TotalTeams)
 					</div>
-					<p class="stage-bar-subtext">{ data.ActiveQ.Text }</p>
+					if data.ViewedQ == nil || data.ViewedQ.ID != data.ActiveQ.ID {
+						<p class="stage-bar-subtext">{ data.ActiveQ.Text }</p>
+					}
 				} else if data.ActiveRound != nil {
 					<div class="stage-bar-heading">
 						<span class="badge active">{ t(ctx, "admin.live.showingRoundSlide") }</span>
@@ -425,17 +427,17 @@ templ AdminAnswersSection(data AdminAnswersSectionData) {
 					<div class="view-toggle-group" role="group">
 						<button
 							type="button"
-							class={ "small", templ.KV("secondary", data.ViewMode != "grouped") }
+							class={ templ.KV("is-active", data.ViewMode == "grouped") }
 							hx-get={ fmt.Sprintf("/admin/live/answers?questionId=%d&view=grouped", data.ViewedQ.ID) }
 							hx-target="#answers-section"
 							hx-swap="outerHTML"
 						>
-							@IconLayers("14")
+							@IconLayers("13")
 							<span>{ t(ctx, "admin.live.viewGrouped") }</span>
 						</button>
 						<button
 							type="button"
-							class={ "small", templ.KV("secondary", data.ViewMode != "teams") }
+							class={ templ.KV("is-active", data.ViewMode == "teams") }
 							hx-get={ fmt.Sprintf("/admin/live/answers?questionId=%d&view=teams", data.ViewedQ.ID) }
 							hx-target="#answers-section"
 							hx-swap="outerHTML"
@@ -446,8 +448,9 @@ templ AdminAnswersSection(data AdminAnswersSectionData) {
 					if len(data.Groups) > 0 {
 						<button
 							type="button"
-							class="small secondary"
+							class="small danger-ghost icon-only"
 							title={ t(ctx, "admin.live.clearAnswers") }
+							aria-label={ t(ctx, "admin.live.clearAnswers") }
 							hx-post={ fmt.Sprintf("/admin/live/clear-answers/%d", data.ViewedQ.ID) }
 							hx-vals={ fmt.Sprintf(`{"view":"%s"}`, data.ViewMode) }
 							hx-target="#answers-section"
@@ -455,7 +458,6 @@ templ AdminAnswersSection(data AdminAnswersSectionData) {
 							hx-confirm={ t(ctx, "admin.live.confirmClearAnswers") }
 						>
 							@IconTrash("14")
-							<span>{ t(ctx, "admin.live.clearAnswers") }</span>
 						</button>
 					}
 					<button
@@ -591,7 +593,9 @@ templ AdminAnswerGroupCard(q db.Question, grp grading.AnswerGroup) {
 	>
 		<div class="answer-group-header">
 			<div class="answer-group-title-wrap">
-				<span class="group-count-pill tabular">{ fmt.Sprint(len(grp.Rows)) }x</span>
+				if len(grp.Rows) > 1 {
+					<span class="group-count-pill tabular">{ fmt.Sprint(len(grp.Rows)) }x</span>
+				}
 				<span class="answer-group-text">
 					if grp.DisplayText != "" {
 						{ grp.DisplayText }
@@ -602,11 +606,7 @@ templ AdminAnswerGroupCard(q db.Question, grp grading.AnswerGroup) {
 			</div>
 			<div class="flex gap-sm items-center">
 				@AIConfidenceBadge(grp.AISuggestion, grp.AIConfidence, grp.AISource)
-				if grp.GradingState == "correct" {
-					<span class="grading-badge correct">@IconCheck("12")</span>
-				} else if grp.GradingState == "wrong" {
-					<span class="grading-badge wrong">@IconClose("12")</span>
-				} else if grp.GradingState == "partial" && grp.Points != nil {
+				if grp.GradingState == "partial" && grp.Points != nil {
 					<span class="grading-badge partial tabular">{ fmtPoints(*grp.Points) }</span>
 				} else if grp.GradingState == "mixed" {
 					<span class="grading-badge partial">{ t(ctx, "admin.live.mixed") }</span>
@@ -711,11 +711,7 @@ templ AdminAnswerCard(q db.Question, row db.TeamAnswerRow) {
 			</span>
 			<span class="flex gap-sm items-center">
 				@AIConfidenceBadge(row.AISuggestion, row.AIConfidence, row.AISource)
-				if row.Grading == "correct" {
-					<span class="grading-badge correct">@IconCheck("12")</span>
-				} else if row.Grading == "wrong" {
-					<span class="grading-badge wrong">@IconClose("12")</span>
-				} else if row.Grading == "partial" && row.Points != nil {
+				if row.Grading == "partial" && row.Points != nil {
 					<span class="grading-badge partial tabular">{ fmtPoints(*row.Points) }</span>
 				}
 			</span>
@@ -820,7 +816,7 @@ templ AdminChatModerationCard(chatVisible bool, messages []db.ChatMessage, inclu
 						</div>
 						<button
 							type="button"
-							class="small danger icon-only"
+							class="small danger-ghost icon-only"
 							title={ t(ctx, "common.delete") }
 							aria-label={ t(ctx, "common.delete") }
 							hx-delete={ fmt.Sprintf("/admin/live/chat/%d", messages[i].ID) }

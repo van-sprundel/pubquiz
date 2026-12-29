@@ -7,7 +7,7 @@ import (
 
 templ AdminRoundsPage(rounds []db.Round, teamCount int) {
 	@AdminLayout("rounds", teamCount) {
-		<div id="rounds-content">
+		<div id="rounds-content" class="admin-medium">
 			@AdminRoundsContent(rounds, "", false)
 		</div>
 	}
@@ -65,27 +65,24 @@ templ AdminRoundsContent(rounds []db.Round, importMsg string, importErr bool) {
 	</div>
 	if len(rounds) > 0 {
 		<div class="card">
-			<h2>{ t(ctx, "admin.rounds.addQuestionTitle") }</h2>
+			<h2 style="font-size: 1.15rem; margin-bottom: 0.75rem;">{ t(ctx, "admin.rounds.addQuestionTitle") }</h2>
 			<form
 				hx-post="/admin/questions"
 				hx-target="#rounds-content"
 				hx-swap="innerHTML"
 			>
-				<div class="input-group">
-					<label for="round-select">{ t(ctx, "admin.rounds.selectRound") }</label>
-					<select id="round-select" name="roundId" required>
+				<div class="flex gap-sm flex-wrap">
+					<select id="round-select" name="roundId" style="width: auto; min-width: 180px; flex: 0 1 220px;" required>
 						<option value="">{ t(ctx, "admin.rounds.selectRoundPlaceholder") }</option>
 						for _, round := range rounds {
 							<option value={ intStr(round.ID) }>{ round.Name }</option>
 						}
 					</select>
-				</div>
-				<div class="flex gap-sm mb-1">
 					<input
 						type="text"
 						name="text"
 						placeholder={ t(ctx, "admin.rounds.questionPlaceholder") }
-						style="flex: 1;"
+						style="flex: 1; min-width: 220px;"
 						required
 					/>
 					<input
@@ -95,22 +92,26 @@ templ AdminRoundsContent(rounds []db.Round, importMsg string, importErr bool) {
 						max="10"
 						step="0.5"
 						value="1"
-						style="width: 90px;"
+						style="width: 78px;"
 						title={ t(ctx, "common.points") }
 					/>
 					<button type="submit">{ t(ctx, "common.add") }</button>
 				</div>
-				<input
-					type="text"
-					name="correctAnswer"
-					placeholder={ t(ctx, "admin.rounds.correctAnswerPlaceholder") }
-					class="mb-1"
-				/>
-				<textarea
-					name="acceptedAnswers"
-					rows="2"
-					placeholder={ t(ctx, "admin.rounds.acceptedAnswersPlaceholder") }
-				></textarea>
+				<details class="optional-fields">
+					<summary>{ t(ctx, "admin.rounds.correctAnswerLabel") }</summary>
+					<div class="optional-fields-body">
+						<input
+							type="text"
+							name="correctAnswer"
+							placeholder={ t(ctx, "admin.rounds.correctAnswerPlaceholder") }
+						/>
+						<textarea
+							name="acceptedAnswers"
+							rows="2"
+							placeholder={ t(ctx, "admin.rounds.acceptedAnswersPlaceholder") }
+						></textarea>
+					</div>
+				</details>
 			</form>
 		</div>
 	}
@@ -175,7 +176,7 @@ templ AdminRoundsContent(rounds []db.Round, importMsg string, importErr bool) {
 								</button>
 								<button
 									type="button"
-									class="small danger icon-only"
+									class="small danger-ghost icon-only"
 									title={ t(ctx, "common.delete") }
 									aria-label={ t(ctx, "common.delete") }
 									hx-delete={ fmt.Sprintf("/admin/questions/%d", question.ID) }
@@ -221,24 +222,26 @@ templ AdminRoundHeader(round db.Round, editing bool) {
 			<div class="flex gap-sm">
 				<button
 					type="button"
-					class="small secondary"
+					class="small secondary icon-only"
+					title={ t(ctx, "common.edit") }
+					aria-label={ t(ctx, "common.edit") }
 					hx-get={ fmt.Sprintf("/admin/rounds/%d/header?edit=1", round.ID) }
 					hx-target={ "#" + roundHeaderID(round.ID) }
 					hx-swap="outerHTML"
 				>
 					@IconEdit("14")
-					<span>{ t(ctx, "common.edit") }</span>
 				</button>
 				<button
 					type="button"
-					class="small danger"
+					class="small danger-ghost icon-only"
+					title={ t(ctx, "common.delete") }
+					aria-label={ t(ctx, "common.delete") }
 					hx-delete={ fmt.Sprintf("/admin/rounds/%d", round.ID) }
 					hx-target="#rounds-content"
 					hx-swap="innerHTML"
 					hx-confirm={ t(ctx, "admin.rounds.confirmDeleteRound") }
 				>
 					@IconTrash("14")
-					<span>{ t(ctx, "common.delete") }</span>
 				</button>
 			</div>
 		}
