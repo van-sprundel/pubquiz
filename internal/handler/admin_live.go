@@ -362,21 +362,33 @@ func (h *Handler) adminGradeAnswer(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "invalid answer id", http.StatusBadRequest)
 		return
 	}
-	grading := r.FormValue("grading")
-	if grading != "correct" && grading != "wrong" && grading != "partial" {
-		http.Error(w, "invalid grading", http.StatusBadRequest)
-		return
-	}
-	pts, err := strconv.ParseFloat(r.FormValue("points"), 64)
-	if err != nil || pts < 0 {
-		http.Error(w, "invalid points", http.StatusBadRequest)
-		return
-	}
+	gradingVal := strings.TrimSpace(r.FormValue("grading"))
+	rawPoints := strings.TrimSpace(r.FormValue("points"))
+	clearGrading := gradingVal == "" || gradingVal == "clear" || (gradingVal == "partial" && rawPoints == "")
 
-	qID, err := h.store.GradeAnswer(answerID, grading, pts)
-	if err != nil {
-		http.Error(w, "failed to grade answer", http.StatusInternalServerError)
-		return
+	var qID int64
+	if clearGrading {
+		qID, err = h.store.ClearAnswerGrading(answerID)
+		if err != nil {
+			http.Error(w, "failed to clear grading", http.StatusInternalServerError)
+			return
+		}
+	} else {
+		if gradingVal != "correct" && gradingVal != "wrong" && gradingVal != "partial" {
+			http.Error(w, "invalid grading", http.StatusBadRequest)
+			return
+		}
+		pts, err := strconv.ParseFloat(rawPoints, 64)
+		if err != nil || pts < 0 {
+			http.Error(w, "invalid points", http.StatusBadRequest)
+			return
+		}
+
+		qID, err = h.store.GradeAnswer(answerID, gradingVal, pts)
+		if err != nil {
+			http.Error(w, "failed to grade answer", http.StatusInternalServerError)
+			return
+		}
 	}
 
 	h.hub.Broadcast(hub.TopicAdmin, hub.Event{Name: "scores-updated", Data: strconv.FormatInt(qID, 10)})
@@ -409,16 +421,9 @@ func (h *Handler) adminGradeGroup(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "invalid question id", http.StatusBadRequest)
 		return
 	}
-	gradingVal := r.FormValue("grading")
-	if gradingVal != "correct" && gradingVal != "wrong" && gradingVal != "partial" {
-		http.Error(w, "invalid grading", http.StatusBadRequest)
-		return
-	}
-	pts, err := strconv.ParseFloat(r.FormValue("points"), 64)
-	if err != nil || pts < 0 {
-		http.Error(w, "invalid points", http.StatusBadRequest)
-		return
-	}
+	gradingVal := strings.TrimSpace(r.FormValue("grading"))
+	rawPoints := strings.TrimSpace(r.FormValue("points"))
+	clearGrading := gradingVal == "" || gradingVal == "clear" || (gradingVal == "partial" && rawPoints == "")
 
 	rawIDs := strings.Split(r.FormValue("answerIds"), ",")
 	var ids []int64
@@ -436,9 +441,26 @@ func (h *Handler) adminGradeGroup(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if _, err := h.store.GradeAnswers(ids, gradingVal, pts); err != nil {
-		http.Error(w, "failed to grade group", http.StatusInternalServerError)
-		return
+	if clearGrading {
+		if _, err := h.store.ClearAnswersGrading(ids); err != nil {
+			http.Error(w, "failed to clear group grading", http.StatusInternalServerError)
+			return
+		}
+	} else {
+		if gradingVal != "correct" && gradingVal != "wrong" && gradingVal != "partial" {
+			http.Error(w, "invalid grading", http.StatusBadRequest)
+			return
+		}
+		pts, err := strconv.ParseFloat(rawPoints, 64)
+		if err != nil || pts < 0 {
+			http.Error(w, "invalid points", http.StatusBadRequest)
+			return
+		}
+
+		if _, err := h.store.GradeAnswers(ids, gradingVal, pts); err != nil {
+			http.Error(w, "failed to grade group", http.StatusInternalServerError)
+			return
+		}
 	}
 
 	h.hub.Broadcast(hub.TopicAdmin, hub.Event{Name: "scores-updated", Data: strconv.FormatInt(qID, 10)})

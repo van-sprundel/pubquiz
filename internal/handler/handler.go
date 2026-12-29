@@ -160,8 +160,9 @@ func (h *Handler) Routes() http.Handler {
 	mux.HandleFunc("POST /admin/scoreboard/reveal/all", h.auth.RequireAdmin(h.adminRevealAll))
 	mux.HandleFunc("POST /admin/scoreboard/reveal/reset", h.auth.RequireAdmin(h.adminRevealReset))
 
-	// Admin settings (TypeSafe AI + REST API token)
+	// Admin settings (Quiz settings, TypeSafe AI & REST API token)
 	mux.HandleFunc("GET /admin/settings", h.auth.RequireAdmin(h.adminSettingsPage))
+	mux.HandleFunc("POST /admin/settings/quiz", h.auth.RequireAdmin(h.adminSaveQuizSettings))
 	mux.HandleFunc("POST /admin/settings/typesafe", h.auth.RequireAdmin(h.adminSaveTypeSafeSettings))
 	mux.HandleFunc("POST /admin/settings/typesafe/test", h.auth.RequireAdmin(h.adminTestTypeSafe))
 	mux.HandleFunc("POST /admin/settings/api-token/generate", h.auth.RequireAdmin(h.adminGenerateAPIToken))

@@ -21,6 +21,14 @@ type typeSafeRuntimeConfig struct {
 	Threshold   float64
 }
 
+func (h *Handler) allowLateJoin() bool {
+	val, err := h.store.GetSetting("allow_late_join")
+	if err != nil {
+		return true
+	}
+	return strings.TrimSpace(val) != "0"
+}
+
 func (h *Handler) effectiveAPIToken() (token string, fromEnv bool) {
 	if dbTok, err := h.store.GetSetting("api_token"); err == nil && strings.TrimSpace(dbTok) != "" {
 		return strings.TrimSpace(dbTok), false
@@ -83,8 +91,9 @@ func (h *Handler) loadSettingsViewData(r *http.Request, flashMsg string, flashEr
 	baseURL := fmt.Sprintf("%s://%s", scheme, r.Host)
 
 	return templates.AdminSettingsViewData{
-		TeamCount:           h.teamCount(),
-		TypeSafeConfigured:  ts.APIKey != "",
+		TeamCount:          h.teamCount(),
+		AllowLateJoin:      h.allowLateJoin(),
+		TypeSafeConfigured: ts.APIKey != "",
 		TypeSafeFromEnv:     ts.FromEnv,
 		TypeSafeKeyPreview:  maskSecret(ts.APIKey),
 		TypeSafeModel:       ts.Model,
@@ -112,6 +121,16 @@ func maskSecret(s string) string {
 func (h *Handler) adminSettingsPage(w http.ResponseWriter, r *http.Request) {
 	data := h.loadSettingsViewData(r, "", false)
 	render(w, r, http.StatusOK, templates.AdminSettingsPage(data))
+}
+
+func (h *Handler) adminSaveQuizSettings(w http.ResponseWriter, r *http.Request) {
+	if r.FormValue("allowLateJoin") == "1" {
+		_ = h.store.SetSetting("allow_late_join", "1")
+	} else {
+		_ = h.store.SetSetting("allow_late_join", "0")
+	}
+	data := h.loadSettingsViewData(r, "saved", false)
+	render(w, r, http.StatusOK, templates.AdminSettingsContent(data))
 }
 
 func (h *Handler) adminSaveTypeSafeSettings(w http.ResponseWriter, r *http.Request) {

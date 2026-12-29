@@ -1265,10 +1265,22 @@ a:hover {
 	border-color: var(--success);
 }
 
+.grade-btn.active-correct:hover:not(:disabled) {
+	background: var(--success);
+	color: white;
+	opacity: 0.85;
+}
+
 .grade-btn.active-wrong {
 	background: var(--error);
 	color: white;
 	border-color: var(--error);
+}
+
+.grade-btn.active-wrong:hover:not(:disabled) {
+	background: var(--error);
+	color: white;
+	opacity: 0.85;
 }
 
 .grade-points {
@@ -1968,31 +1980,6 @@ a:hover {
 	color: var(--warning);
 	border: 1px solid rgba(217, 119, 6, 0.38);
 	cursor: help;
-}
-
-.ai-auto-pill {
-	display: inline-flex;
-	align-items: center;
-	gap: 0.28rem;
-	padding: 0.18rem 0.55rem;
-	border-radius: 999px;
-	font-size: 0.72rem;
-	font-weight: 600;
-	color: var(--secondary);
-	background: rgba(25, 100, 126, 0.09);
-	border: 1px solid rgba(25, 100, 126, 0.22);
-}
-
-.ai-recheck-btn .ai-recheck-busy {
-	display: none;
-}
-
-.ai-recheck-btn.htmx-request .ai-recheck-idle {
-	display: none;
-}
-
-.ai-recheck-btn.htmx-request .ai-recheck-busy {
-	display: inline;
 }
 
 .accept-btn {

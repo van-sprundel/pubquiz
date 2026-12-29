@@ -4,6 +4,7 @@ import "fmt"
 
 type AdminSettingsViewData struct {
 	TeamCount          int
+	AllowLateJoin      bool
 	TypeSafeConfigured bool
 	TypeSafeFromEnv    bool
 	TypeSafeKeyPreview string
@@ -43,6 +44,32 @@ templ AdminSettingsContent(data AdminSettingsViewData) {
 			}
 		</div>
 	}
+	<div class="card">
+		<div class="flex justify-between items-center flex-wrap gap-sm mb-1">
+			<h2 style="margin-bottom: 0;">{ t(ctx, "admin.settings.quizTitle") }</h2>
+			if data.AllowLateJoin {
+				<span class="badge active">{ t(ctx, "admin.settings.lateJoinOpen") }</span>
+			} else {
+				<span class="badge pending">{ t(ctx, "admin.settings.lateJoinLocked") }</span>
+			}
+		</div>
+		<p class="text-muted mb-2" style="font-size: 0.9rem;">
+			{ t(ctx, "admin.settings.quizDescription") }
+		</p>
+		<form
+			hx-post="/admin/settings/quiz"
+			hx-trigger="change"
+			hx-target="#settings-content"
+			hx-swap="innerHTML"
+		>
+			<div class="input-group" style="margin-bottom: 0;">
+				<label class="checkbox-row">
+					<input type="checkbox" name="allowLateJoin" value="1" checked?={ data.AllowLateJoin }/>
+					<span>{ t(ctx, "admin.settings.allowLateJoinLabel") }</span>
+				</label>
+			</div>
+		</form>
+	</div>
 	<div class="card">
 		<div class="flex justify-between items-center flex-wrap gap-sm mb-1">
 			<h2 style="margin-bottom: 0;">{ t(ctx, "admin.settings.aiTitle") }</h2>

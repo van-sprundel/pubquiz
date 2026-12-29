@@ -56,7 +56,7 @@ func (h *Handler) createTeamPublic(w http.ResponseWriter, r *http.Request) {
 		render(w, r, http.StatusInternalServerError, templates.HomePage("create", i18n.T(r.Context(), "home.createFailed"), "", name))
 		return
 	}
-	if state.QuizStarted {
+	if state.QuizStarted && !h.allowLateJoin() {
 		render(w, r, http.StatusForbidden, templates.HomePage("create", i18n.T(r.Context(), "home.quizStarted"), "", name))
 		return
 	}
@@ -80,6 +80,9 @@ func (h *Handler) createTeamPublic(w http.ResponseWriter, r *http.Request) {
 
 	h.auth.SetTeamCookie(w, team)
 	h.hub.Broadcast(hub.TopicAdmin, hub.Event{Name: "teams-changed", Data: "created"})
+	if state.ScoreboardVisible || state.ProgressRoundID != nil {
+		h.broadcastDisplayStage()
+	}
 	http.Redirect(w, r, "/play", http.StatusSeeOther)
 }
 

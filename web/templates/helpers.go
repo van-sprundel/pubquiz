@@ -111,3 +111,24 @@ func teamInitials(name string) string {
 	r2, _ := utf8.DecodeRuneInString(words[1])
 	return strings.ToUpper(string(r1) + string(r2))
 }
+
+func gradeButtonTitle(ctx context.Context, isActive bool, defaultKey string) string {
+	if isActive {
+		return t(ctx, "admin.live.clearGrading")
+	}
+	return t(ctx, defaultKey)
+}
+
+func gradeSingleVals(isActive bool, grading, points string) string {
+	if isActive {
+		return `{"grading":"clear"}`
+	}
+	return fmt.Sprintf(`{"grading":%q,"points":%q}`, grading, points)
+}
+
+func gradeGroupVals(questionID int64, answerIDs []int64, isActive bool, grading, points string) string {
+	if isActive {
+		return fmt.Sprintf(`{"questionId":"%d","answerIds":"%s","grading":"clear","view":"grouped"}`, questionID, joinIDs(answerIDs))
+	}
+	return fmt.Sprintf(`{"questionId":"%d","answerIds":"%s","grading":%q,"points":%q,"view":"grouped"}`, questionID, joinIDs(answerIDs), grading, points)
+}

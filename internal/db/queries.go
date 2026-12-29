@@ -871,6 +871,17 @@ func (s *Store) GradeAnswer(answerID int64, grading string, points float64) (int
 	return questionID, err
 }
 
+func (s *Store) ClearAnswerGrading(answerID int64) (int64, error) {
+	var questionID int64
+	err := s.db.QueryRow(`
+		UPDATE answers
+		SET grading = NULL, points = NULL, updated_at = CURRENT_TIMESTAMP
+		WHERE id = ?
+		RETURNING question_id
+	`, answerID).Scan(&questionID)
+	return questionID, err
+}
+
 func (s *Store) GradeAnswers(answerIDs []int64, grading string, points float64) (int64, error) {
 	if len(answerIDs) == 0 {
 		return 0, nil
@@ -890,6 +901,38 @@ func (s *Store) GradeAnswers(answerIDs []int64, grading string, points float64) 
 			WHERE id = ?
 			RETURNING question_id
 		`, grading, points, id).Scan(&curQ); err != nil {
+			if errors.Is(err, sql.ErrNoRows) {
+				continue
+			}
+			return 0, err
+		}
+		qID = curQ
+	}
+	if err := tx.Commit(); err != nil {
+		return 0, err
+	}
+	return qID, nil
+}
+
+func (s *Store) ClearAnswersGrading(answerIDs []int64) (int64, error) {
+	if len(answerIDs) == 0 {
+		return 0, nil
+	}
+	tx, err := s.db.Begin()
+	if err != nil {
+		return 0, err
+	}
+	defer tx.Rollback()
+
+	var qID int64
+	for _, id := range answerIDs {
+		var curQ int64
+		if err := tx.QueryRow(`
+			UPDATE answers
+			SET grading = NULL, points = NULL, updated_at = CURRENT_TIMESTAMP
+			WHERE id = ?
+			RETURNING question_id
+		`, id).Scan(&curQ); err != nil {
 			if errors.Is(err, sql.ErrNoRows) {
 				continue
 			}

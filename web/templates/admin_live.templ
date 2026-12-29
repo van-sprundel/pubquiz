@@ -406,12 +406,6 @@ templ AdminAnswersSection(data AdminAnswersSectionData) {
 						<span class="text-muted tabular" style="font-size: 0.85rem;">
 							{ fmtPoints(data.ViewedQ.MaxPoints) } { pointsWord(ctx, data.ViewedQ.MaxPoints) }
 						</span>
-						if data.TypeSafeConfigured {
-							<span class="ai-auto-pill" title={ t(ctx, "admin.settings.aiDescription") }>
-								@IconSparkles("12")
-								<span>{ t(ctx, "admin.live.aiAutoOn") }</span>
-							</span>
-						}
 					</div>
 					<p class="answers-q-text">{ data.ViewedQ.Text }</p>
 				</div>
@@ -449,36 +443,6 @@ templ AdminAnswersSection(data AdminAnswersSectionData) {
 							<span>{ t(ctx, "admin.live.viewTeams") }</span>
 						</button>
 					</div>
-					if data.TypeSafeConfigured {
-						<button
-							type="button"
-							class="small accent ai-recheck-btn"
-							disabled?={ len(data.Groups) == 0 }
-							hx-post={ fmt.Sprintf("/admin/live/ai-check/%d", data.ViewedQ.ID) }
-							hx-vals={ fmt.Sprintf(`{"view":"%s"}`, data.ViewMode) }
-							hx-target="#answers-section"
-							hx-swap="outerHTML"
-							hx-disabled-elt="this"
-						>
-							@IconSparkles("14")
-							<span class="ai-recheck-idle">{ t(ctx, "admin.live.recheckWithAI") }</span>
-							<span class="ai-recheck-busy">{ t(ctx, "admin.live.aiChecking") }</span>
-						</button>
-					} else if data.ViewedQ.CorrectAnswer != "" || len(data.ViewedQ.AcceptedAnswers) > 0 {
-						<button
-							type="button"
-							class="small accent ai-recheck-btn"
-							disabled?={ len(data.Groups) == 0 }
-							hx-post={ fmt.Sprintf("/admin/live/ai-check/%d", data.ViewedQ.ID) }
-							hx-vals={ fmt.Sprintf(`{"view":"%s"}`, data.ViewMode) }
-							hx-target="#answers-section"
-							hx-swap="outerHTML"
-							hx-disabled-elt="this"
-						>
-							@IconSparkles("14")
-							<span>{ t(ctx, "admin.live.autoMatch") }</span>
-						</button>
-					}
 					if len(data.Groups) > 0 {
 						<button
 							type="button"
@@ -674,9 +638,10 @@ templ AdminAnswerGroupCard(q db.Question, grp grading.AnswerGroup) {
 			<button
 				type="button"
 				class={ "grade-btn", templ.KV("active-correct", grp.GradingState == "correct") }
-				title={ t(ctx, "admin.live.markGroupCorrect") }
+				aria-pressed={ fmt.Sprint(grp.GradingState == "correct") }
+				title={ gradeButtonTitle(ctx, grp.GradingState == "correct", "admin.live.markGroupCorrect") }
 				hx-post="/admin/live/grade-group"
-				hx-vals={ fmt.Sprintf(`{"questionId":"%d","answerIds":"%s","grading":"correct","points":"%s","view":"grouped"}`, q.ID, joinIDs(grp.AnswerIDs), fmtPoints(q.MaxPoints)) }
+				hx-vals={ gradeGroupVals(q.ID, grp.AnswerIDs, grp.GradingState == "correct", "correct", fmtPoints(q.MaxPoints)) }
 				hx-target="#answers-section"
 				hx-swap="outerHTML"
 			>
@@ -686,9 +651,10 @@ templ AdminAnswerGroupCard(q db.Question, grp grading.AnswerGroup) {
 			<button
 				type="button"
 				class={ "grade-btn", templ.KV("active-wrong", grp.GradingState == "wrong") }
-				title={ t(ctx, "admin.live.markGroupWrong") }
+				aria-pressed={ fmt.Sprint(grp.GradingState == "wrong") }
+				title={ gradeButtonTitle(ctx, grp.GradingState == "wrong", "admin.live.markGroupWrong") }
 				hx-post="/admin/live/grade-group"
-				hx-vals={ fmt.Sprintf(`{"questionId":"%d","answerIds":"%s","grading":"wrong","points":"0","view":"grouped"}`, q.ID, joinIDs(grp.AnswerIDs)) }
+				hx-vals={ gradeGroupVals(q.ID, grp.AnswerIDs, grp.GradingState == "wrong", "wrong", "0") }
 				hx-target="#answers-section"
 				hx-swap="outerHTML"
 			>
@@ -770,10 +736,11 @@ templ AdminAnswerCard(q db.Question, row db.TeamAnswerRow) {
 				<button
 					type="button"
 					class={ "grade-btn", templ.KV("active-correct", row.Grading == "correct") }
-					title={ t(ctx, "admin.live.correct") }
-					aria-label={ t(ctx, "admin.live.correct") }
+					aria-pressed={ fmt.Sprint(row.Grading == "correct") }
+					title={ gradeButtonTitle(ctx, row.Grading == "correct", "admin.live.correct") }
+					aria-label={ gradeButtonTitle(ctx, row.Grading == "correct", "admin.live.correct") }
 					hx-post={ fmt.Sprintf("/admin/live/grade/%d", *row.AnswerID) }
-					hx-vals={ fmt.Sprintf(`{"grading":"correct","points":"%s"}`, fmtPoints(q.MaxPoints)) }
+					hx-vals={ gradeSingleVals(row.Grading == "correct", "correct", fmtPoints(q.MaxPoints)) }
 					hx-target={ "#" + answerCardID(row.TeamID) }
 					hx-swap="outerHTML"
 				>
@@ -782,10 +749,11 @@ templ AdminAnswerCard(q db.Question, row db.TeamAnswerRow) {
 				<button
 					type="button"
 					class={ "grade-btn", templ.KV("active-wrong", row.Grading == "wrong") }
-					title={ t(ctx, "admin.live.wrong") }
-					aria-label={ t(ctx, "admin.live.wrong") }
+					aria-pressed={ fmt.Sprint(row.Grading == "wrong") }
+					title={ gradeButtonTitle(ctx, row.Grading == "wrong", "admin.live.wrong") }
+					aria-label={ gradeButtonTitle(ctx, row.Grading == "wrong", "admin.live.wrong") }
 					hx-post={ fmt.Sprintf("/admin/live/grade/%d", *row.AnswerID) }
-					hx-vals='{"grading":"wrong","points":"0"}'
+					hx-vals={ gradeSingleVals(row.Grading == "wrong", "wrong", "0") }
 					hx-target={ "#" + answerCardID(row.TeamID) }
 					hx-swap="outerHTML"
 				>

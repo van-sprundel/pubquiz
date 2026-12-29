@@ -305,7 +305,13 @@ func TestFullQuizLifecycleAndSSE(t *testing.T) {
 		t.Fatalf("expected question text in display SSE, got %s", dispEv.Data)
 	}
 
-	// Once quiz started, public team creation must be forbidden.
+	// When late join is disabled in settings, public team creation after quiz start is forbidden.
+	resp, err = env.adminCli.PostForm(env.srv.URL+"/admin/settings/quiz", url.Values{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp.Body.Close()
+
 	otherCli := newNoRedirectClient(t)
 	resp, err = otherCli.PostForm(env.srv.URL+"/teams/create", url.Values{"name": {"Latecomers"}})
 	if err != nil {
@@ -313,7 +319,7 @@ func TestFullQuizLifecycleAndSSE(t *testing.T) {
 	}
 	resp.Body.Close()
 	if resp.StatusCode != http.StatusForbidden {
-		t.Fatalf("expected 403 creating team after quiz start, got %d", resp.StatusCode)
+		t.Fatalf("expected 403 creating team after quiz start when late join is disabled, got %d", resp.StatusCode)
 	}
 
 	// /play/sync returns 204 when client already has matching state, 200 when stale.
@@ -1154,7 +1160,7 @@ func TestAutoJevWithoutAnswerKeyAndResetUndoesAnswers(t *testing.T) {
 		t.Fatalf("expected auto Jev check even without answer key, got %+v", ans)
 	}
 
-	// Answers section renders confidence percentage & Jev auto-check indicator.
+	// Answers section renders confidence percentage without an extra AI button/pill.
 	resp, err = env.adminCli.Get(fmt.Sprintf("%s/admin/live/answers?questionId=%d&view=grouped", env.srv.URL, q.ID))
 	if err != nil {
 		t.Fatal(err)
@@ -1162,8 +1168,8 @@ func TestAutoJevWithoutAnswerKeyAndResetUndoesAnswers(t *testing.T) {
 	htmlBytes, _ := io.ReadAll(resp.Body)
 	resp.Body.Close()
 	html := string(htmlBytes)
-	if !strings.Contains(html, "97%") || !strings.Contains(html, "ai-auto-pill") {
-		t.Fatalf("expected 97%% confidence badge and ai-auto-pill, got %s", html)
+	if !strings.Contains(html, "97%") {
+		t.Fatalf("expected 97%% confidence badge, got %s", html)
 	}
 
 	// Failed manual re-check surfaces error notice and marks answer with AI error.
@@ -1217,5 +1223,182 @@ func TestAutoJevWithoutAnswerKeyAndResetUndoesAnswers(t *testing.T) {
 	}
 	if qAfterReset, _ := env.store.GetQuestion(q.ID); qAfterReset.Status != "pending" {
 		t.Fatalf("expected question status pending after reset, got %q", qAfterReset.Status)
+	}
+}
+
+func TestLateJoinSetting(t *testing.T) {
+	env := newTestEnv(t)
+	env.loginAdmin(t)
+
+	round, _ := env.store.CreateRound("Round 1")
+	q, _ := env.store.CreateQuestion(round.ID, "Question 1", 1, "Answer")
+	if err := env.store.StartQuestion(q.ID); err != nil {
+		t.Fatal(err)
+	}
+
+	// Default allows new teams to join mid-quiz.
+	lateCli1 := newNoRedirectClient(t)
+	resp, err := lateCli1.PostForm(env.srv.URL+"/teams/create", url.Values{"name": {"Latecomers"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusSeeOther || resp.Header.Get("Location") != "/play" {
+		t.Fatalf("expected default late join to redirect to /play, got %d (%s)", resp.StatusCode, resp.Header.Get("Location"))
+	}
+
+	// Admin disables late join via settings.
+	resp, err = env.adminCli.PostForm(env.srv.URL+"/admin/settings/quiz", url.Values{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("expected 200 saving quiz settings, got %d", resp.StatusCode)
+	}
+
+	lateCli2 := newNoRedirectClient(t)
+	resp, err = lateCli2.PostForm(env.srv.URL+"/teams/create", url.Values{"name": {"Blocked Team"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusForbidden {
+		t.Fatalf("expected 403 when late join is disabled, got %d", resp.StatusCode)
+	}
+
+	// Admin re-enables late join via settings.
+	resp, err = env.adminCli.PostForm(env.srv.URL+"/admin/settings/quiz", url.Values{"allowLateJoin": {"1"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp.Body.Close()
+
+	lateCli3 := newNoRedirectClient(t)
+	resp, err = lateCli3.PostForm(env.srv.URL+"/teams/create", url.Values{"name": {"Allowed Again"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusSeeOther || resp.Header.Get("Location") != "/play" {
+		t.Fatalf("expected 303 after re-enabling late join, got %d", resp.StatusCode)
+	}
+}
+
+func TestUnselectAnswerGrading(t *testing.T) {
+	env := newTestEnv(t)
+	env.loginAdmin(t)
+
+	team1, _ := env.store.CreateTeam("Team Alpha")
+	team2, _ := env.store.CreateTeam("Team Beta")
+	round, _ := env.store.CreateRound("Trivia")
+	q, _ := env.store.CreateQuestion(round.ID, "Best city?", 2, "Amsterdam")
+	_ = env.store.StartQuestion(q.ID)
+
+	_ = env.store.UpsertAnswer(q.ID, team1.ID, "Amsterdam")
+	_ = env.store.UpsertAnswer(q.ID, team2.ID, "Rotterdam")
+	a1, _ := env.store.GetTeamAnswer(q.ID, team1.ID)
+	a2, _ := env.store.GetTeamAnswer(q.ID, team2.ID)
+
+	// 1. Single card: mark correct, verify active button offers clear, then clear it.
+	resp, err := env.adminCli.PostForm(fmt.Sprintf("%s/admin/live/grade/%d", env.srv.URL, a1.ID), url.Values{
+		"grading": {"correct"},
+		"points":  {"2"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	cardHTML, _ := io.ReadAll(resp.Body)
+	resp.Body.Close()
+	if !strings.Contains(string(cardHTML), "active-correct") || !strings.Contains(string(cardHTML), `&#34;grading&#34;:&#34;clear&#34;`) && !strings.Contains(string(cardHTML), `"grading":"clear"`) {
+		t.Fatalf("expected active-correct button with clear hx-vals, got %s", string(cardHTML))
+	}
+
+	resp, err = env.adminCli.PostForm(fmt.Sprintf("%s/admin/live/grade/%d", env.srv.URL, a1.ID), url.Values{
+		"grading": {"clear"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	clearedCardHTML, _ := io.ReadAll(resp.Body)
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("expected 200 clearing single grade, got %d", resp.StatusCode)
+	}
+	if strings.Contains(string(clearedCardHTML), "active-correct") || !strings.Contains(string(clearedCardHTML), "needs-grading") {
+		t.Fatalf("expected ungraded card after clear, got %s", string(clearedCardHTML))
+	}
+	a1After, _ := env.store.GetTeamAnswer(q.ID, team1.ID)
+	if a1After.Grading != "" || a1After.Points != nil {
+		t.Fatalf("expected cleared grading and nil points, got %+v", a1After)
+	}
+
+	// Scoreboard should drop back to 0 points for team1.
+	sb, _ := env.store.GetScoreboard()
+	for _, e := range sb {
+		if e.TeamID == team1.ID && e.TotalPoints != 0 {
+			t.Fatalf("expected 0 points after clearing grade, got %v", e.TotalPoints)
+		}
+	}
+
+	// 2. Single card: mark partial, then clear by submitting empty points string.
+	resp, _ = env.adminCli.PostForm(fmt.Sprintf("%s/admin/live/grade/%d", env.srv.URL, a1.ID), url.Values{
+		"grading": {"partial"},
+		"points":  {"1"},
+	})
+	resp.Body.Close()
+	resp, err = env.adminCli.PostForm(fmt.Sprintf("%s/admin/live/grade/%d", env.srv.URL, a1.ID), url.Values{
+		"grading": {"partial"},
+		"points":  {""},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("expected 200 clearing partial points with empty value, got %d", resp.StatusCode)
+	}
+	a1AfterPartialClear, _ := env.store.GetTeamAnswer(q.ID, team1.ID)
+	if a1AfterPartialClear.Grading != "" || a1AfterPartialClear.Points != nil {
+		t.Fatalf("expected empty partial points to clear grade, got %+v", a1AfterPartialClear)
+	}
+
+	// 3. Group grading: mark wrong, verify active-wrong button clears, then clear group.
+	resp, err = env.adminCli.PostForm(env.srv.URL+"/admin/live/grade-group", url.Values{
+		"questionId": {fmt.Sprint(q.ID)},
+		"answerIds":  {fmt.Sprint(a2.ID)},
+		"grading":    {"wrong"},
+		"points":     {"0"},
+		"view":       {"grouped"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	groupHTML, _ := io.ReadAll(resp.Body)
+	resp.Body.Close()
+	if !strings.Contains(string(groupHTML), "active-wrong") {
+		t.Fatalf("expected active-wrong in group HTML, got %s", string(groupHTML))
+	}
+
+	resp, err = env.adminCli.PostForm(env.srv.URL+"/admin/live/grade-group", url.Values{
+		"questionId": {fmt.Sprint(q.ID)},
+		"answerIds":  {fmt.Sprint(a2.ID)},
+		"grading":    {"clear"},
+		"view":       {"grouped"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	clearedGroupHTML, _ := io.ReadAll(resp.Body)
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("expected 200 clearing group grade, got %d", resp.StatusCode)
+	}
+	if strings.Contains(string(clearedGroupHTML), "active-wrong") {
+		t.Fatalf("expected active-wrong removed after clearing group grade, got %s", string(clearedGroupHTML))
+	}
+	a2After, _ := env.store.GetTeamAnswer(q.ID, team2.ID)
+	if a2After.Grading != "" || a2After.Points != nil {
+		t.Fatalf("expected cleared group answer, got %+v", a2After)
 	}
 }
