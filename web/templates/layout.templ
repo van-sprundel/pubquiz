@@ -1,17 +1,19 @@
 package templates
 
+import "pubquiz/web"
+
 templ Layout(title string) {
 	<!DOCTYPE html>
 	<html lang={ currentLocale(ctx) }>
 		<head>
 			<meta charset="utf-8"/>
 			<meta name="viewport" content="width=device-width, initial-scale=1"/>
-			<link rel="icon" href="/static/favicon.png"/>
+			<link rel="icon" href={ web.AssetURL("favicon.png") }/>
 			<title>{ title }</title>
-			<link rel="stylesheet" href="/static/app.css"/>
-			<script src="/static/htmx.min.js" defer></script>
-			<script src="/static/sse.js" defer></script>
-			<script src="/static/app.js" defer></script>
+			<link rel="stylesheet" href={ web.AssetURL("app.css") }/>
+			<script src={ web.AssetURL("htmx.min.js") } defer></script>
+			<script src={ web.AssetURL("sse.js") } defer></script>
+			<script src={ web.AssetURL("app.js") } defer></script>
 		</head>
 		<body>
 			{ children... }

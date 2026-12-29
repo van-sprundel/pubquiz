@@ -59,15 +59,17 @@ templ AdminLiveContent(data AdminLiveViewData) {
 	@AdminLiveStageBar(data)
 	<main class="host-main">
 		@AdminRoundPicker(data)
-		@AdminAnswersSection(AdminAnswersSectionData{
-			ViewedQ:            data.ViewedQ,
-			IsActive:           data.ViewedQ != nil && data.ActiveQ != nil && data.ViewedQ.ID == data.ActiveQ.ID && !data.State.ScoreboardVisible,
-			Answers:            data.Answers,
-			Groups:             data.Groups,
-			Waiting:            data.Waiting,
-			ViewMode:           data.ViewMode,
-			TypeSafeConfigured: data.TypeSafeConfigured,
-		})
+		if len(data.Rounds) > 0 || data.ViewedQ != nil {
+			@AdminAnswersSection(AdminAnswersSectionData{
+				ViewedQ:            data.ViewedQ,
+				IsActive:           data.ViewedQ != nil && data.ActiveQ != nil && data.ViewedQ.ID == data.ActiveQ.ID && !data.State.ScoreboardVisible,
+				Answers:            data.Answers,
+				Groups:             data.Groups,
+				Waiting:            data.Waiting,
+				ViewMode:           data.ViewMode,
+				TypeSafeConfigured: data.TypeSafeConfigured,
+			})
+		}
 	</main>
 }
 
@@ -404,6 +406,12 @@ templ AdminAnswersSection(data AdminAnswersSectionData) {
 						<span class="text-muted tabular" style="font-size: 0.85rem;">
 							{ fmtPoints(data.ViewedQ.MaxPoints) } { pointsWord(ctx, data.ViewedQ.MaxPoints) }
 						</span>
+						if data.TypeSafeConfigured {
+							<span class="ai-auto-pill" title={ t(ctx, "admin.settings.aiDescription") }>
+								@IconSparkles("12")
+								<span>{ t(ctx, "admin.live.aiAutoOn") }</span>
+							</span>
+						}
 					</div>
 					<p class="answers-q-text">{ data.ViewedQ.Text }</p>
 				</div>
@@ -441,21 +449,49 @@ templ AdminAnswersSection(data AdminAnswersSectionData) {
 							<span>{ t(ctx, "admin.live.viewTeams") }</span>
 						</button>
 					</div>
-					if data.ViewedQ.CorrectAnswer != "" || len(data.ViewedQ.AcceptedAnswers) > 0 {
+					if data.TypeSafeConfigured {
 						<button
 							type="button"
-							class="small accent"
+							class="small accent ai-recheck-btn"
+							disabled?={ len(data.Groups) == 0 }
 							hx-post={ fmt.Sprintf("/admin/live/ai-check/%d", data.ViewedQ.ID) }
 							hx-vals={ fmt.Sprintf(`{"view":"%s"}`, data.ViewMode) }
 							hx-target="#answers-section"
 							hx-swap="outerHTML"
+							hx-disabled-elt="this"
 						>
 							@IconSparkles("14")
-							if data.TypeSafeConfigured {
-								<span>{ t(ctx, "admin.live.checkWithAI") }</span>
-							} else {
-								<span>{ t(ctx, "admin.live.autoMatch") }</span>
-							}
+							<span class="ai-recheck-idle">{ t(ctx, "admin.live.recheckWithAI") }</span>
+							<span class="ai-recheck-busy">{ t(ctx, "admin.live.aiChecking") }</span>
+						</button>
+					} else if data.ViewedQ.CorrectAnswer != "" || len(data.ViewedQ.AcceptedAnswers) > 0 {
+						<button
+							type="button"
+							class="small accent ai-recheck-btn"
+							disabled?={ len(data.Groups) == 0 }
+							hx-post={ fmt.Sprintf("/admin/live/ai-check/%d", data.ViewedQ.ID) }
+							hx-vals={ fmt.Sprintf(`{"view":"%s"}`, data.ViewMode) }
+							hx-target="#answers-section"
+							hx-swap="outerHTML"
+							hx-disabled-elt="this"
+						>
+							@IconSparkles("14")
+							<span>{ t(ctx, "admin.live.autoMatch") }</span>
+						</button>
+					}
+					if len(data.Groups) > 0 {
+						<button
+							type="button"
+							class="small secondary"
+							title={ t(ctx, "admin.live.clearAnswers") }
+							hx-post={ fmt.Sprintf("/admin/live/clear-answers/%d", data.ViewedQ.ID) }
+							hx-vals={ fmt.Sprintf(`{"view":"%s"}`, data.ViewMode) }
+							hx-target="#answers-section"
+							hx-swap="outerHTML"
+							hx-confirm={ t(ctx, "admin.live.confirmClearAnswers") }
+						>
+							@IconTrash("14")
+							<span>{ t(ctx, "admin.live.clearAnswers") }</span>
 						</button>
 					}
 					<button
@@ -530,7 +566,17 @@ templ AdminAnswersSection(data AdminAnswersSectionData) {
 }
 
 templ AIConfidenceBadge(suggestion string, confidence *float64, source string) {
-	if suggestion != "" {
+	if suggestion == "pending" {
+		<span class="ai-badge is-pending" title={ t(ctx, "admin.live.aiChecking") }>
+			@IconSparkles("11")
+			<span>{ t(ctx, "admin.live.aiChecking") }</span>
+		</span>
+	} else if suggestion == "error" {
+		<span class="ai-badge is-error" title={ aiSourceTitle(source) }>
+			<span>!</span>
+			<span>{ t(ctx, "admin.live.aiError") }</span>
+		</span>
+	} else if suggestion != "" {
 		<span
 			class={
 				"ai-badge tabular",
@@ -542,6 +588,7 @@ templ AIConfidenceBadge(suggestion string, confidence *float64, source string) {
 			if source == "exact" {
 				@IconCheck("11")
 				<span>{ t(ctx, "admin.live.exactMatch") }</span>
+				<span>100%</span>
 			} else {
 				@IconSparkles("11")
 				if suggestion == "correct" {
@@ -561,7 +608,13 @@ func aiSourceTitle(source string) string {
 	if source == "exact" {
 		return "Matched pre-approved answer"
 	}
-	return "TypeSafe AI confidence"
+	if reason, ok := strings.CutPrefix(source, "error:"); ok {
+		return "TypeSafe AI check failed: " + strings.TrimSpace(reason)
+	}
+	if source == "error" {
+		return "TypeSafe AI check failed"
+	}
+	return "TypeSafe AI (Jev) confidence"
 }
 
 templ AdminAnswerGroupCard(q db.Question, grp grading.AnswerGroup) {

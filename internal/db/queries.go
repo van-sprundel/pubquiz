@@ -824,6 +824,42 @@ func (s *Store) SetAnswerAI(answerID int64, expectedText, suggestion string, con
 	return err
 }
 
+// SetAnswerAIPending marks an answer as currently being evaluated by TypeSafe AI,
+// guarding on expectedText so a newer submission is never clobbered.
+func (s *Store) SetAnswerAIPending(answerID int64, expectedText string) error {
+	_, err := s.db.Exec(`
+		UPDATE answers
+		SET ai_suggestion = 'pending', ai_confidence = NULL, ai_source = 'typesafe'
+		WHERE id = ? AND text = ?
+	`, answerID, expectedText)
+	return err
+}
+
+// SetAnswerAIError records a failed TypeSafe AI evaluation on an answer so the
+// host sees why no confidence score appeared.
+func (s *Store) SetAnswerAIError(answerID int64, expectedText, errMsg string) error {
+	errMsg = strings.TrimSpace(errMsg)
+	if len(errMsg) > 180 {
+		errMsg = errMsg[:180] + "..."
+	}
+	source := "error"
+	if errMsg != "" {
+		source = "error: " + errMsg
+	}
+	_, err := s.db.Exec(`
+		UPDATE answers
+		SET ai_suggestion = 'error', ai_confidence = NULL, ai_source = ?
+		WHERE id = ? AND text = ?
+	`, source, answerID, expectedText)
+	return err
+}
+
+// ClearQuestionAnswers removes all submitted answers for a single question.
+func (s *Store) ClearQuestionAnswers(questionID int64) error {
+	_, err := s.db.Exec(`DELETE FROM answers WHERE question_id = ?`, questionID)
+	return err
+}
+
 func (s *Store) GradeAnswer(answerID int64, grading string, points float64) (int64, error) {
 	var questionID int64
 	err := s.db.QueryRow(`
@@ -976,6 +1012,9 @@ func (s *Store) ResetQuizState() error {
 	}
 	defer tx.Rollback()
 
+	if _, err := tx.Exec(`DELETE FROM answers`); err != nil {
+		return err
+	}
 	if _, err := tx.Exec(`
 		UPDATE quiz_state
 		SET active_question_id = NULL, active_round_id = NULL, progress_round_id = NULL, scoreboard_visible = 0, scoreboard_revealed_count = 0, quiz_started = 0

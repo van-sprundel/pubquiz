@@ -33,6 +33,7 @@ templ PlayPage(team db.Team, state db.QuizState, activeQ *db.ActiveQuestionView,
 			</div>
 			<!-- Hidden SSE sink for OOB updates (e.g. question-closed locking only answer panel & badge) -->
 			<div style="display:none;" sse-swap="question-closed" hx-swap="innerHTML"></div>
+			<div style="display:none;" sse-swap="clear-drafts" hx-swap="none"></div>
 			<form
 				class="message-input-container"
 				hx-post="/play/chat"

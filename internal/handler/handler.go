@@ -51,12 +51,20 @@ func NewWithOptions(store *db.Store, authMgr *auth.Manager, h *hub.Hub, uploadDi
 func (h *Handler) Routes() http.Handler {
 	mux := http.NewServeMux()
 
-	// Embedded static files
+	// Embedded static files (immutable when cache-busted via ?v=<hash>, no-cache otherwise)
 	staticSub, err := fs.Sub(web.StaticFS, "static")
 	if err != nil {
 		log.Fatalf("static fs: %v", err)
 	}
-	mux.Handle("GET /static/", http.StripPrefix("/static/", http.FileServer(http.FS(staticSub))))
+	staticServer := http.StripPrefix("/static/", http.FileServer(http.FS(staticSub)))
+	mux.Handle("GET /static/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Query().Get("v") != "" {
+			w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
+		} else {
+			w.Header().Set("Cache-Control", "no-cache")
+		}
+		staticServer.ServeHTTP(w, r)
+	}))
 
 	// Uploaded media files (with Range/streaming support)
 	mux.HandleFunc("GET /uploads/{filename}", h.serveUpload)
@@ -138,6 +146,7 @@ func (h *Handler) Routes() http.Handler {
 	mux.HandleFunc("POST /admin/live/grade-group", h.auth.RequireAdmin(h.adminGradeGroup))
 	mux.HandleFunc("POST /admin/live/ai-check/{id}", h.auth.RequireAdmin(h.adminAICheckQuestion))
 	mux.HandleFunc("POST /admin/live/accept-answer/{id}", h.auth.RequireAdmin(h.adminAcceptAnswer))
+	mux.HandleFunc("POST /admin/live/clear-answers/{id}", h.auth.RequireAdmin(h.adminClearQuestionAnswers))
 
 	mux.HandleFunc("GET /admin/live/chat", h.auth.RequireAdmin(h.adminLiveChat))
 	mux.HandleFunc("POST /admin/live/chat/toggle", h.auth.RequireAdmin(h.adminToggleChatVisible))
@@ -175,6 +184,7 @@ func (h *Handler) Routes() http.Handler {
 
 func render(w http.ResponseWriter, r *http.Request, status int, c templ.Component) {
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.Header().Set("Cache-Control", "no-store")
 	w.WriteHeader(status)
 	if err := c.Render(r.Context(), w); err != nil {
 		log.Printf("render error: %v", err)

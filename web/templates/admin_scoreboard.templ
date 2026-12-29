@@ -35,7 +35,7 @@ templ AdminScoreboardContent(state db.QuizState, entries []db.ScoreboardEntry) {
 					</span>
 				}
 			</div>
-			if len(entries) > 0 {
+			if state.ScoreboardVisible && len(entries) > 0 {
 				<div class="flex gap-sm flex-wrap mt-1">
 					<button
 						type="button"

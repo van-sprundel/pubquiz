@@ -1088,3 +1088,134 @@ func TestUnifiedHostDashboardAndSettingsMaintenance(t *testing.T) {
 		t.Fatalf("expected settings flash after wipe from settings")
 	}
 }
+
+func TestAutoJevWithoutAnswerKeyAndResetUndoesAnswers(t *testing.T) {
+	var failNext bool
+	mockTS := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if failNext {
+			w.WriteHeader(http.StatusBadGateway)
+			_, _ = w.Write([]byte("upstream error"))
+			return
+		}
+		var req map[string]any
+		_ = json.NewDecoder(r.Body).Decode(&req)
+		state, _ := req["state"].(map[string]any)
+		sub, _ := state["submitted_answer"].(string)
+
+		verdict := "wrong"
+		conf := 0.91
+		if strings.EqualFold(strings.TrimSpace(sub), "Tirana") {
+			verdict = "correct"
+			conf = 0.97
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(map[string]any{
+			"model": "jev-latest",
+			"answers": map[string]any{
+				"verdict": map[string]any{
+					"type":       "choice",
+					"choice":     verdict,
+					"confidence": conf,
+				},
+			},
+		})
+	}))
+	defer mockTS.Close()
+
+	env := newTestEnvWithOptions(t, handler.Options{
+		TypeSafeAPIKey: "ts_mock_key",
+		TypeSafeURL:    mockTS.URL,
+	})
+	env.loginAdmin(t)
+	adminSSE := openSSE(t, env.adminCli, env.srv.URL+"/events/admin")
+
+	team, _ := env.store.CreateTeam("Quiz Team")
+	r, _ := env.store.CreateRound("Geo")
+	// Question has NO answer key set.
+	q, _ := env.store.CreateQuestion(r.ID, "Capital of Albania?", 1, "")
+	_ = env.store.StartQuestion(q.ID)
+
+	cli := newNoRedirectClient(t)
+	resp, _ := cli.PostForm(env.srv.URL+"/join", url.Values{"code": {team.Code}})
+	resp.Body.Close()
+	playSSE := openSSE(t, cli, env.srv.URL+"/events/play")
+
+	// Submit answer without answer key -> Jev still runs automatically!
+	resp, err := cli.PostForm(env.srv.URL+"/play/answer", url.Values{"questionId": {fmt.Sprint(q.ID)}, "text": {"Tirana"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp.Body.Close()
+	adminSSE.nextEvent(t, "answers-updated")
+	adminSSE.nextEvent(t, "answers-updated")
+
+	ans, _ := env.store.GetTeamAnswer(q.ID, team.ID)
+	if ans == nil || ans.AISuggestion != "correct" || ans.AIConfidence == nil || *ans.AIConfidence < 0.95 {
+		t.Fatalf("expected auto Jev check even without answer key, got %+v", ans)
+	}
+
+	// Answers section renders confidence percentage & Jev auto-check indicator.
+	resp, err = env.adminCli.Get(fmt.Sprintf("%s/admin/live/answers?questionId=%d&view=grouped", env.srv.URL, q.ID))
+	if err != nil {
+		t.Fatal(err)
+	}
+	htmlBytes, _ := io.ReadAll(resp.Body)
+	resp.Body.Close()
+	html := string(htmlBytes)
+	if !strings.Contains(html, "97%") || !strings.Contains(html, "ai-auto-pill") {
+		t.Fatalf("expected 97%% confidence badge and ai-auto-pill, got %s", html)
+	}
+
+	// Failed manual re-check surfaces error notice and marks answer with AI error.
+	failNext = true
+	resp, err = env.adminCli.PostForm(fmt.Sprintf("%s/admin/live/ai-check/%d", env.srv.URL, q.ID), url.Values{"view": {"grouped"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	errHTML, _ := io.ReadAll(resp.Body)
+	resp.Body.Close()
+	if !strings.Contains(string(errHTML), "AI check failed") || !strings.Contains(string(errHTML), "is-error") {
+		t.Fatalf("expected error notice and error badge on failed AI check, got %s", string(errHTML))
+	}
+	failNext = false
+
+	// Clear answers for a single question removes answers and broadcasts clear-drafts.
+	resp, err = env.adminCli.PostForm(fmt.Sprintf("%s/admin/live/clear-answers/%d", env.srv.URL, q.ID), url.Values{"view": {"grouped"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp.Body.Close()
+	draftEv := playSSE.nextEvent(t, "clear-drafts")
+	if draftEv.Data != fmt.Sprint(q.ID) {
+		t.Fatalf("expected clear-drafts for question %d, got %q", q.ID, draftEv.Data)
+	}
+	if aAfterClear, _ := env.store.GetTeamAnswer(q.ID, team.ID); aAfterClear != nil {
+		t.Fatalf("expected answer cleared for question, got %+v", aAfterClear)
+	}
+
+	// Re-submit answer + add chat message, then Reset Quiz -> answers cleared, chat kept, drafts cleared.
+	resp, _ = cli.PostForm(env.srv.URL+"/play/answer", url.Values{"questionId": {fmt.Sprint(q.ID)}, "text": {"Paris"}})
+	resp.Body.Close()
+	adminSSE.nextEvent(t, "answers-updated")
+	adminSSE.nextEvent(t, "answers-updated")
+	_, _ = env.store.CreateMessage(team.ID, "Keep this chat on reset")
+
+	resp, err = env.adminCli.Post(env.srv.URL+"/admin/live/reset?from=settings", "", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp.Body.Close()
+	resetDraftEv := playSSE.nextEvent(t, "clear-drafts")
+	if resetDraftEv.Data != "all" {
+		t.Fatalf("expected clear-drafts=all on quiz reset, got %q", resetDraftEv.Data)
+	}
+	if aAfterReset, _ := env.store.GetTeamAnswer(q.ID, team.ID); aAfterReset != nil {
+		t.Fatalf("expected Reset Quiz to undo submitted answers, still found %+v", aAfterReset)
+	}
+	if msgs, _ := env.store.GetRecentMessages(10); len(msgs) != 1 {
+		t.Fatalf("expected Reset Quiz to preserve chat messages, got %d", len(msgs))
+	}
+	if qAfterReset, _ := env.store.GetQuestion(q.ID); qAfterReset.Status != "pending" {
+		t.Fatalf("expected question status pending after reset, got %q", qAfterReset.Status)
+	}
+}

@@ -228,7 +228,23 @@ func GroupAnswers(rows []db.TeamAnswerRow) (groups []AnswerGroup, waiting []db.T
 		var firstPoints *float64
 		sameGrading := true
 		samePoints := true
-		var bestConf float64 = -1
+
+		allExact := len(b.rows) > 0
+		hasPending := false
+		var firstErrSource string
+		type verdictStats struct {
+			count   int
+			minConf float64
+			hasConf bool
+		}
+		verdicts := map[string]*verdictStats{
+			"correct": {minConf: 2.0},
+			"wrong":   {minConf: 2.0},
+		}
+		tsVerdicts := map[string]*verdictStats{
+			"correct": {minConf: 2.0},
+			"wrong":   {minConf: 2.0},
+		}
 
 		for i, r := range b.rows {
 			if r.AnswerID != nil {
@@ -248,19 +264,65 @@ func GroupAnswers(rows []db.TeamAnswerRow) (groups []AnswerGroup, waiting []db.T
 					samePoints = false
 				}
 			}
-			if r.AISuggestion != "" {
-				conf := 0.0
-				if r.AIConfidence != nil {
-					conf = *r.AIConfidence
+
+			if !(r.AISource == "exact" && r.AISuggestion == "correct") {
+				allExact = false
+			}
+
+			switch r.AISuggestion {
+			case "correct", "wrong":
+				st := verdicts[r.AISuggestion]
+				st.count++
+				if r.AIConfidence != nil && *r.AIConfidence < st.minConf {
+					st.minConf = *r.AIConfidence
+					st.hasConf = true
 				}
-				if conf > bestConf {
-					bestConf = conf
-					g.AISuggestion = r.AISuggestion
-					c := conf
-					g.AIConfidence = &c
-					g.AISource = r.AISource
+				if r.AISource != "exact" {
+					tst := tsVerdicts[r.AISuggestion]
+					tst.count++
+					if r.AIConfidence != nil && *r.AIConfidence < tst.minConf {
+						tst.minConf = *r.AIConfidence
+						tst.hasConf = true
+					}
+				}
+			case "pending":
+				hasPending = true
+			case "error":
+				if firstErrSource == "" {
+					firstErrSource = r.AISource
 				}
 			}
+		}
+
+		if allExact {
+			c := 1.0
+			g.AISuggestion = "correct"
+			g.AIConfidence = &c
+			g.AISource = "exact"
+		} else if verdicts["correct"].count > 0 || verdicts["wrong"].count > 0 {
+			// Prefer TypeSafe verdicts when a fuzzy group mixes exact + AI rows so confidence isn't overstated as 100%.
+			src := verdicts
+			aiSrc := "typesafe"
+			if tsVerdicts["correct"].count > 0 || tsVerdicts["wrong"].count > 0 {
+				src = tsVerdicts
+			}
+			chosen := "correct"
+			if src["wrong"].count > src["correct"].count ||
+				(src["wrong"].count == src["correct"].count && src["wrong"].hasConf && (!src["correct"].hasConf || src["wrong"].minConf > src["correct"].minConf)) {
+				chosen = "wrong"
+			}
+			g.AISuggestion = chosen
+			g.AISource = aiSrc
+			if src[chosen].hasConf {
+				c := src[chosen].minConf
+				g.AIConfidence = &c
+			}
+		} else if hasPending {
+			g.AISuggestion = "pending"
+			g.AISource = "typesafe"
+		} else if firstErrSource != "" {
+			g.AISuggestion = "error"
+			g.AISource = firstErrSource
 		}
 
 		if sameGrading {
@@ -442,11 +504,34 @@ func (c *TypeSafeClient) EvaluateAnswer(
 
 	state := map[string]any{
 		"question":         questionText,
-		"correct_answer":   correctAnswer,
 		"submitted_answer": submittedAnswer,
+	}
+	hasAnswerKey := false
+	if strings.TrimSpace(correctAnswer) != "" {
+		state["correct_answer"] = correctAnswer
+		hasAnswerKey = true
 	}
 	if len(acceptedAnswers) > 0 {
 		state["accepted_answers"] = acceptedAnswers
+		hasAnswerKey = true
+	}
+
+	var instructions string
+	var criteria map[string]string
+	if hasAnswerKey {
+		instructions = "Evaluate whether the pub quiz team's submitted_answer matches correct_answer or any of accepted_answers for the given question. " +
+			"Accept minor typos, capitalization differences, phonetic spelling, or clearly equivalent phrasing/translations. Reject wrong facts, guesses that miss the point, or blank answers."
+		criteria = map[string]string{
+			"correct": "The submitted answer is factually equivalent to the correct answer or an accepted answer (minor typos or phrasing differences allowed).",
+			"wrong":   "The submitted answer is incorrect, contradicts the correct answer, or is too vague/empty.",
+		}
+	} else {
+		instructions = "No reference answer key was provided. Evaluate whether the pub quiz team's submitted_answer is factually correct for the given question. " +
+			"Accept minor typos, capitalization differences, phonetic spelling, or clearly equivalent phrasing/translations. Reject wrong facts, guesses that miss the point, or blank answers."
+		criteria = map[string]string{
+			"correct": "The submitted answer is factually correct for the given question (minor typos or phrasing differences allowed).",
+			"wrong":   "The submitted answer is factually incorrect, misses the point, or is too vague/empty.",
+		}
 	}
 
 	reqBody := systemOneRequest{
@@ -454,13 +539,9 @@ func (c *TypeSafeClient) EvaluateAnswer(
 		State: state,
 		Questions: map[string]systemOneQuestion{
 			"verdict": {
-				Type: "choice",
-				Instructions: "Evaluate whether the pub quiz team's submitted_answer matches correct_answer or any of accepted_answers for the given question. " +
-					"Accept minor typos, capitalization differences, phonetic spelling, or clearly equivalent phrasing/translations. Reject wrong facts, guesses that miss the point, or blank answers.",
-				Criteria: map[string]string{
-					"correct": "The submitted answer is factually equivalent to the correct answer or an accepted answer (minor typos or phrasing differences allowed).",
-					"wrong":   "The submitted answer is incorrect, contradicts the correct answer, or is too vague/empty.",
-				},
+				Type:         "choice",
+				Instructions: instructions,
+				Criteria:     criteria,
 			},
 		},
 	}

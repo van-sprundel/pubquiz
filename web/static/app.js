@@ -178,9 +178,29 @@
 	document.addEventListener("htmx:sseOpen", () => setConnectionState(true));
 	document.addEventListener("htmx:sseError", () => setConnectionState(false));
 
+	function clearLocalAnswerDrafts(scope) {
+		try {
+			const keysToRemove = [];
+			const suffix = scope && scope !== "all" ? `_${scope}` : null;
+			for (let i = 0; i < localStorage.length; i++) {
+				const k = localStorage.key(i);
+				if (!k || !k.startsWith("answer_")) continue;
+				if (!suffix || k.endsWith(suffix)) {
+					keysToRemove.push(k);
+				}
+			}
+			keysToRemove.forEach((k) => localStorage.removeItem(k));
+		} catch {
+			// Ignore storage errors.
+		}
+	}
+
 	document.addEventListener("htmx:sseMessage", (e) => {
 		if (e.detail && e.detail.type === "chat-message") {
 			requestAnimationFrame(scheduleChatToasts);
+		}
+		if (e.detail && e.detail.type === "clear-drafts") {
+			clearLocalAnswerDrafts((e.detail.data || "").trim());
 		}
 	});
 

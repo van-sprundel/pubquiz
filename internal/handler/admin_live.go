@@ -4,8 +4,10 @@ import (
 	"context"
 	"log"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"pubquiz/internal/db"
@@ -275,8 +277,12 @@ func (h *Handler) adminResetQuiz(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "failed to reset quiz", http.StatusInternalServerError)
 		return
 	}
+	h.hub.Broadcast(hub.TopicPlay, hub.Event{Name: "clear-drafts", Data: "all"})
 	h.broadcastPlayStage(true)
 	h.broadcastDisplayStage()
+	h.hub.Broadcast(hub.TopicAdmin, hub.Event{Name: "answers-updated", Data: "reset"})
+	h.hub.Broadcast(hub.TopicAdmin, hub.Event{Name: "scores-updated", Data: "reset"})
+	h.hub.Broadcast(hub.TopicAdmin, hub.Event{Name: "scoreboard-toggled", Data: "reset"})
 	h.hub.Broadcast(hub.TopicAdmin, hub.Event{Name: "scoreboard-updated", Data: "reset"})
 	if r.URL.Query().Get("from") == "settings" {
 		data := h.loadSettingsViewData(r, "quiz_reset", false)
@@ -291,19 +297,48 @@ func (h *Handler) adminWipeData(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "failed to wipe data", http.StatusInternalServerError)
 		return
 	}
+	h.hub.Broadcast(hub.TopicPlay, hub.Event{Name: "clear-drafts", Data: "all"})
 	h.broadcastPlayStage(true)
 	h.broadcastDisplayStage()
 	h.hub.BroadcastByLocale(hub.TopicDisplay, "chat-control", func(loc string) string {
 		return renderString(loc, templates.DisplayChatCleared())
 	})
 	h.hub.Broadcast(hub.TopicAdmin, hub.Event{Name: "chat-updated", Data: "wiped"})
+	h.hub.Broadcast(hub.TopicAdmin, hub.Event{Name: "answers-updated", Data: "wiped"})
 	h.hub.Broadcast(hub.TopicAdmin, hub.Event{Name: "scores-updated", Data: "wiped"})
+	h.hub.Broadcast(hub.TopicAdmin, hub.Event{Name: "scoreboard-toggled", Data: "wiped"})
+	h.hub.Broadcast(hub.TopicAdmin, hub.Event{Name: "scoreboard-updated", Data: "wiped"})
 	if r.URL.Query().Get("from") == "settings" {
 		data := h.loadSettingsViewData(r, "data_wiped", false)
 		render(w, r, http.StatusOK, templates.AdminSettingsContent(data))
 		return
 	}
 	h.renderLiveContent(w, r, nil)
+}
+
+func (h *Handler) adminClearQuestionAnswers(w http.ResponseWriter, r *http.Request) {
+	qID, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	if err != nil || qID <= 0 {
+		http.Error(w, "invalid question id", http.StatusBadRequest)
+		return
+	}
+	if err := h.store.ClearQuestionAnswers(qID); err != nil {
+		http.Error(w, "failed to clear answers", http.StatusInternalServerError)
+		return
+	}
+	qIDStr := strconv.FormatInt(qID, 10)
+	h.hub.Broadcast(hub.TopicPlay, hub.Event{Name: "clear-drafts", Data: qIDStr})
+	if state, err := h.store.GetQuizState(); err == nil {
+		if state.ActiveQuestionID != nil && *state.ActiveQuestionID == qID {
+			h.broadcastPlayStage(false)
+		}
+		if state.ScoreboardVisible || state.ProgressRoundID != nil {
+			h.broadcastDisplayStage()
+		}
+	}
+	h.hub.Broadcast(hub.TopicAdmin, hub.Event{Name: "answers-updated", Data: qIDStr})
+	h.hub.Broadcast(hub.TopicAdmin, hub.Event{Name: "scores-updated", Data: qIDStr})
+	h.renderAnswersSection(w, r, qID, r.FormValue("view"), "")
 }
 
 func (h *Handler) adminLiveToggleScoreboard(w http.ResponseWriter, r *http.Request) {
@@ -472,50 +507,83 @@ func (h *Handler) adminAICheckQuestion(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Evaluate unique normalized answers to minimize API token usage.
-	cache := make(map[string]grading.TypeSafeResult)
-	var firstErr string
-	evaluated := 0
+	hasAnswerKey := strings.TrimSpace(q.CorrectAnswer) != "" || len(q.AcceptedAnswers) > 0
+
+	// 1. Apply immediate exact matches and group remaining unique answers for TypeSafe.
+	type aiTarget struct {
+		norm   string
+		sample string
+		rows   []db.TeamAnswerRow
+	}
+	var targets []*aiTarget
+	targetByNorm := make(map[string]*aiTarget)
 
 	for _, row := range rows {
 		if row.AnswerID == nil || strings.TrimSpace(row.Text) == "" {
 			continue
 		}
-		if grading.MatchesAccepted(row.Text, q.CorrectAnswer, q.AcceptedAnswers) {
+		if hasAnswerKey && grading.MatchesAccepted(row.Text, q.CorrectAnswer, q.AcceptedAnswers) {
 			pts := q.MaxPoints
 			_ = h.store.SetAnswerAI(*row.AnswerID, row.Text, "correct", 1.0, "exact", "correct", &pts)
-			evaluated++
 			continue
 		}
 		if tsCfg.APIKey == "" {
 			continue
 		}
 		norm := grading.NormalizeAnswer(row.Text)
-		res, ok := cache[norm]
-		if !ok {
+		if t, ok := targetByNorm[norm]; ok {
+			t.rows = append(t.rows, row)
+		} else {
+			t = &aiTarget{norm: norm, sample: row.Text, rows: []db.TeamAnswerRow{row}}
+			targetByNorm[norm] = t
+			targets = append(targets, t)
+		}
+	}
+
+	// 2. Evaluate unique normalized answers concurrently (bounded to 4 in-flight).
+	var (
+		mu       sync.Mutex
+		firstErr string
+		wg       sync.WaitGroup
+		sem      = make(chan struct{}, 4)
+	)
+	for _, tgt := range targets {
+		wg.Add(1)
+		sem <- struct{}{}
+		go func(t *aiTarget) {
+			defer wg.Done()
+			defer func() { <-sem }()
+
 			ctx, cancel := context.WithTimeout(r.Context(), 12*time.Second)
-			var evalErr error
-			res, evalErr = h.typeSafe.EvaluateAnswer(ctx, tsCfg.APIKey, tsCfg.Model, q.Text, q.CorrectAnswer, q.AcceptedAnswers, row.Text)
+			res, evalErr := h.typeSafe.EvaluateAnswer(ctx, tsCfg.APIKey, tsCfg.Model, q.Text, q.CorrectAnswer, q.AcceptedAnswers, t.sample)
 			cancel()
+
 			if evalErr != nil {
+				log.Printf("typesafe check failed for question %d (%q): %v", qID, t.sample, evalErr)
+				mu.Lock()
 				if firstErr == "" {
 					firstErr = evalErr.Error()
 				}
-				continue
+				mu.Unlock()
+				for _, row := range t.rows {
+					_ = h.store.SetAnswerAIError(*row.AnswerID, row.Text, evalErr.Error())
+				}
+				return
 			}
-			cache[norm] = res
-		}
 
-		var autoGrade string
-		var autoPts *float64
-		if tsCfg.AutoApprove && res.Verdict == "correct" && res.Confidence >= tsCfg.Threshold {
-			autoGrade = "correct"
-			p := q.MaxPoints
-			autoPts = &p
-		}
-		_ = h.store.SetAnswerAI(*row.AnswerID, row.Text, res.Verdict, res.Confidence, "typesafe", autoGrade, autoPts)
-		evaluated++
+			var autoGrade string
+			var autoPts *float64
+			if tsCfg.AutoApprove && res.Verdict == "correct" && res.Confidence >= tsCfg.Threshold {
+				autoGrade = "correct"
+				p := q.MaxPoints
+				autoPts = &p
+			}
+			for _, row := range t.rows {
+				_ = h.store.SetAnswerAI(*row.AnswerID, row.Text, res.Verdict, res.Confidence, "typesafe", autoGrade, autoPts)
+			}
+		}(tgt)
 	}
+	wg.Wait()
 
 	h.hub.Broadcast(hub.TopicAdmin, hub.Event{Name: "scores-updated", Data: strconv.FormatInt(qID, 10)})
 	if state, err := h.store.GetQuizState(); err == nil && (state.ScoreboardVisible || state.ProgressRoundID != nil) {
@@ -523,26 +591,30 @@ func (h *Handler) adminAICheckQuestion(w http.ResponseWriter, r *http.Request) {
 	}
 
 	notice := ""
-	if firstErr != "" && evaluated == 0 {
+	if firstErr != "" {
 		notice = "AI check failed: " + firstErr
 	}
 	h.renderAnswersSection(w, r, qID, viewMode, notice)
 }
 
 // evaluateSubmittedAnswer runs immediate local accepted-answer matching and,
-// if no local match and TypeSafe AI is configured, schedules async AI evaluation.
+// if no local match and TypeSafe AI is configured, marks the answer pending
+// synchronously and schedules async AI evaluation (works with or without an answer key).
 func (h *Handler) evaluateSubmittedAnswer(q db.Question, answerID int64, submittedText string) {
 	if strings.TrimSpace(submittedText) == "" {
 		return
 	}
-	if q.CorrectAnswer == "" && len(q.AcceptedAnswers) == 0 {
-		return
-	}
 
-	if grading.MatchesAccepted(submittedText, q.CorrectAnswer, q.AcceptedAnswers) {
+	hasAnswerKey := strings.TrimSpace(q.CorrectAnswer) != "" || len(q.AcceptedAnswers) > 0
+	if hasAnswerKey && grading.MatchesAccepted(submittedText, q.CorrectAnswer, q.AcceptedAnswers) {
 		pts := q.MaxPoints
 		if err := h.store.SetAnswerAI(answerID, submittedText, "correct", 1.0, "exact", "correct", &pts); err != nil {
 			log.Printf("exact auto-grade failed: %v", err)
+			return
+		}
+		h.hub.Broadcast(hub.TopicAdmin, hub.Event{Name: "scores-updated", Data: strconv.FormatInt(q.ID, 10)})
+		if state, err := h.store.GetQuizState(); err == nil && (state.ScoreboardVisible || state.ProgressRoundID != nil) {
+			h.broadcastDisplayStage()
 		}
 		return
 	}
@@ -552,6 +624,10 @@ func (h *Handler) evaluateSubmittedAnswer(q db.Question, answerID int64, submitt
 		return
 	}
 
+	if err := h.store.SetAnswerAIPending(answerID, submittedText); err != nil {
+		log.Printf("set answer ai pending failed: %v", err)
+	}
+
 	go func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 12*time.Second)
 		defer cancel()
@@ -559,6 +635,8 @@ func (h *Handler) evaluateSubmittedAnswer(q db.Question, answerID int64, submitt
 		res, err := h.typeSafe.EvaluateAnswer(ctx, tsCfg.APIKey, tsCfg.Model, q.Text, q.CorrectAnswer, q.AcceptedAnswers, submittedText)
 		if err != nil {
 			log.Printf("typesafe evaluation failed for answer %d: %v", answerID, err)
+			_ = h.store.SetAnswerAIError(answerID, submittedText, err.Error())
+			h.hub.Broadcast(hub.TopicAdmin, hub.Event{Name: "answers-updated", Data: strconv.FormatInt(q.ID, 10)})
 			return
 		}
 
@@ -581,6 +659,35 @@ func (h *Handler) evaluateSubmittedAnswer(q db.Question, answerID int64, submitt
 			}
 		}
 	}()
+}
+
+// reevaluateQuestionAnswers re-runs local/TypeSafe evaluation on existing answers
+// after a question's text or answer key is modified.
+func (h *Handler) reevaluateQuestionAnswers(prevQ *db.Question, updatedQ *db.Question) {
+	if updatedQ == nil {
+		return
+	}
+	if prevQ != nil &&
+		prevQ.Text == updatedQ.Text &&
+		prevQ.CorrectAnswer == updatedQ.CorrectAnswer &&
+		slices.Equal(prevQ.AcceptedAnswers, updatedQ.AcceptedAnswers) {
+		return
+	}
+	rows, err := h.store.GetAnswersForQuestion(updatedQ.ID)
+	if err != nil {
+		return
+	}
+	triggered := false
+	for _, row := range rows {
+		if row.AnswerID == nil || strings.TrimSpace(row.Text) == "" {
+			continue
+		}
+		h.evaluateSubmittedAnswer(*updatedQ, *row.AnswerID, row.Text)
+		triggered = true
+	}
+	if triggered {
+		h.hub.Broadcast(hub.TopicAdmin, hub.Event{Name: "answers-updated", Data: strconv.FormatInt(updatedQ.ID, 10)})
+	}
 }
 
 // --- Admin Live Chat Moderation ---

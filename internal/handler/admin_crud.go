@@ -287,6 +287,9 @@ func (h *Handler) adminUpdateQuestion(w http.ResponseWriter, r *http.Request) {
 	if prevQ != nil && prevQ.MediaURL != "" && prevQ.MediaURL != mediaURL {
 		h.cleanupOrphanMedia(prevQ.MediaURL)
 	}
+	if updatedQ, err := h.store.GetQuestion(id); err == nil && updatedQ != nil {
+		h.reevaluateQuestionAnswers(prevQ, updatedQ)
+	}
 	h.renderRoundsContent(w, r, "", false)
 }
 

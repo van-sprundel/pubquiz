@@ -66,6 +66,7 @@ func toAPIRound(r db.Round) apiRound {
 
 func writeJSON(w http.ResponseWriter, status int, v any) {
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	w.Header().Set("Cache-Control", "no-store")
 	w.WriteHeader(status)
 	enc := json.NewEncoder(w)
 	enc.SetIndent("", "  ")
@@ -358,6 +359,7 @@ func (h *Handler) apiUpdateQuestion(w http.ResponseWriter, r *http.Request) {
 	}
 
 	updated, _ := h.store.GetQuestion(id)
+	h.reevaluateQuestionAnswers(existing, updated)
 	writeJSON(w, http.StatusOK, toAPIQuestion(*updated))
 }
 

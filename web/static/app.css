@@ -1956,6 +1956,45 @@ a:hover {
 	border: 1px solid rgba(220, 38, 38, 0.3);
 }
 
+.ai-badge.is-pending {
+	background: rgba(25, 100, 126, 0.1);
+	color: var(--secondary);
+	border: 1px solid rgba(25, 100, 126, 0.25);
+	animation: pulse 1.5s infinite;
+}
+
+.ai-badge.is-error {
+	background: rgba(217, 119, 6, 0.14);
+	color: var(--warning);
+	border: 1px solid rgba(217, 119, 6, 0.38);
+	cursor: help;
+}
+
+.ai-auto-pill {
+	display: inline-flex;
+	align-items: center;
+	gap: 0.28rem;
+	padding: 0.18rem 0.55rem;
+	border-radius: 999px;
+	font-size: 0.72rem;
+	font-weight: 600;
+	color: var(--secondary);
+	background: rgba(25, 100, 126, 0.09);
+	border: 1px solid rgba(25, 100, 126, 0.22);
+}
+
+.ai-recheck-btn .ai-recheck-busy {
+	display: none;
+}
+
+.ai-recheck-btn.htmx-request .ai-recheck-idle {
+	display: none;
+}
+
+.ai-recheck-btn.htmx-request .ai-recheck-busy {
+	display: inline;
+}
+
 .accept-btn {
 	flex: 0 0 auto;
 	padding: 0.32rem 0.55rem !important;
