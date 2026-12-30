@@ -799,7 +799,15 @@ func (h *Handler) adminRevealNext(w http.ResponseWriter, r *http.Request) {
 		}
 		revealIdx := len(entries) - newCount
 		if state.ScoreboardVisible {
-			h.broadcastDisplayScoreboardRows(entries, []int{revealIdx}, true)
+			finished, _ := h.store.AllQuestionsClosed()
+			if newCount >= len(entries) && finished {
+				// revealing the last team ends the quiz, so the podium takes over
+				h.broadcastDisplayStage()
+			} else {
+				// row first so the hero knows where to land
+				h.broadcastDisplayScoreboardRows(entries, []int{revealIdx}, true)
+				h.broadcastDisplayScoreboardHero(entries, revealIdx)
+			}
 		}
 	}
 	h.hub.Broadcast(hub.TopicAdmin, hub.Event{Name: "scoreboard-updated", Data: "reveal"})
@@ -825,14 +833,19 @@ func (h *Handler) adminRevealAll(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if state.ScoreboardVisible {
-		var toReveal []int
-		for i := range entries {
-			displayIdx := len(entries) - 1 - i
-			if displayIdx >= prev {
-				toReveal = append(toReveal, i)
+		finished, _ := h.store.AllQuestionsClosed()
+		if finished && len(entries) > 0 {
+			h.broadcastDisplayStage()
+		} else {
+			var toReveal []int
+			for i := range entries {
+				displayIdx := len(entries) - 1 - i
+				if displayIdx >= prev {
+					toReveal = append(toReveal, i)
+				}
 			}
+			h.broadcastDisplayScoreboardRows(entries, toReveal, true)
 		}
-		h.broadcastDisplayScoreboardRows(entries, toReveal, true)
 	}
 	h.hub.Broadcast(hub.TopicAdmin, hub.Event{Name: "scoreboard-updated", Data: "reveal"})
 	h.adminScoreboardPartial(w, r)

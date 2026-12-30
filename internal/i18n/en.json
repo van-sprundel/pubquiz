@@ -275,7 +275,10 @@
     "autoReveal": "Auto Reveal",
     "pauseAuto": "Pause Auto",
     "revealAll": "Show All",
-    "reset": "Reset Reveal"
+    "reset": "Reset Reveal",
+    "newTeam": "New team",
+    "ofTotal": "of",
+    "podiumTitle": "Final standings"
   },
   "display": {
     "title": "Quiz Display",

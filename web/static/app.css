@@ -1670,8 +1670,9 @@ a:hover {
 
 .connection-indicator {
 	position: fixed;
-	bottom: 1rem;
-	right: 1.25rem;
+	bottom: 0.5rem;
+	left: 50%;
+	transform: translateX(-50%);
 	font-size: 1.25rem;
 	color: var(--error);
 	opacity: 0.7;
@@ -1719,11 +1720,13 @@ a:hover {
 /* Floating fading chat toasts (bottom-left, never overlaps centered content) */
 .chat-toast-stack {
 	position: fixed;
-	bottom: 1.5rem;
-	left: 1.5rem;
+	bottom: 2.25rem;
+	left: 50%;
+	transform: translateX(-50%);
 	width: min(440px, calc(100vw - 4rem));
 	display: flex;
 	flex-direction: column;
+	align-items: center;
 	gap: 0.6rem;
 	z-index: 150;
 	pointer-events: none;
@@ -2922,6 +2925,240 @@ a:hover {
 }
 
 /* ============================================================
+   Floating display shortcut on admin pages
+   ============================================================ */
+
+.display-fab {
+	position: fixed;
+	right: 1.25rem;
+	bottom: 1.5rem;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 56px;
+	height: 56px;
+	border-radius: 50%;
+	background: var(--accent);
+	color: #fff;
+	text-decoration: none;
+	box-shadow: 0 8px 24px rgba(25, 100, 126, 0.25);
+	z-index: 950;
+	transition: transform 0.15s ease, background 0.15s ease;
+}
+
+.display-fab:hover {
+	background: var(--accent-hover);
+	color: #fff;
+	transform: translateY(-2px);
+}
+
+/* ============================================================
+   Scoreboard reveal hero & end-of-quiz podium
+   ============================================================ */
+
+.reveal-hero-layer {
+	position: fixed;
+	inset: 0;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	pointer-events: none;
+	z-index: 140;
+}
+
+.scoreboard-hero {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	gap: 0.65rem;
+	padding: 2rem 3rem;
+	background: var(--bg-card);
+	color: var(--text);
+	border: var(--rand, 3px) solid var(--border);
+	border-radius: 22px;
+	box-shadow: 0 12px 40px rgba(0, 0, 0, 0.35);
+	animation: heroIn 0.45s cubic-bezier(0.34, 1.56, 0.64, 1);
+	will-change: transform, opacity;
+}
+
+.scoreboard-hero .hero-kicker {
+	font-family: var(--font-display, var(--font-sans));
+	font-size: 1.1rem;
+	letter-spacing: 0.06em;
+	text-transform: uppercase;
+	padding: 0.3rem 1rem;
+	border-radius: 999px;
+	background: var(--geel, var(--accent));
+	color: #141414;
+}
+
+.scoreboard-hero .hero-photo .team-avatar.xl {
+	width: 168px;
+	height: 168px;
+	font-size: 3.4rem;
+	border-width: 4px;
+}
+
+.scoreboard-hero .hero-rank {
+	font-family: var(--font-display, var(--font-sans));
+	font-size: 1.4rem;
+}
+
+.scoreboard-hero .hero-name {
+	font-family: var(--font-display, var(--font-sans));
+	font-size: clamp(1.6rem, 3.2vw, 2.8rem);
+	line-height: 1.1;
+	text-align: center;
+}
+
+.scoreboard-hero .hero-points {
+	font-family: var(--font-display, var(--font-sans));
+	font-size: clamp(1.3rem, 2.4vw, 2rem);
+}
+
+.scoreboard-entry.is-awaiting {
+	visibility: hidden;
+}
+
+.scoreboard-entry.row-landed {
+	animation: rowPop 0.45s ease-out;
+}
+
+@keyframes heroIn {
+	from {
+		opacity: 0;
+		transform: translateY(28px) scale(0.75);
+	}
+	to {
+		opacity: 1;
+		transform: none;
+	}
+}
+
+@keyframes rowPop {
+	0% { transform: scale(1.05); }
+	100% { transform: scale(1); }
+}
+
+.podium-display {
+	flex: 1;
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	justify-content: center;
+	gap: 1.5rem;
+	padding: 2rem 3rem 2.5rem;
+}
+
+.podium-title {
+	text-align: center;
+	font-size: clamp(2rem, 5vw, 3.6rem);
+	color: white;
+	margin: 0;
+}
+
+.podium-stage {
+	display: flex;
+	align-items: flex-end;
+	justify-content: center;
+	gap: 1.5rem;
+	width: 100%;
+	max-width: 1100px;
+	overflow: hidden;
+}
+
+.podium-team {
+	flex: 0 1 280px;
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	gap: 0.65rem;
+	animation: podiumTeamIn 0.5s ease-out both;
+}
+
+.podium-team .team-avatar.xl {
+	width: 120px;
+	height: 120px;
+	font-size: 2.4rem;
+}
+
+.podium-name {
+	font-family: var(--font-display, var(--font-sans));
+	font-size: clamp(1.15rem, 2vw, 1.7rem);
+	line-height: 1.15;
+	text-align: center;
+}
+
+.podium-block {
+	width: 100%;
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	justify-content: center;
+	gap: 0.2rem;
+	padding: 1.25rem;
+	border: var(--rand, 3px) solid var(--border);
+	border-bottom: none;
+	border-radius: 18px 18px 0 0;
+	color: #141414;
+	transform-origin: bottom;
+	animation: podiumRise 0.6s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.podium-rank {
+	font-family: var(--font-display, var(--font-sans));
+	font-size: clamp(2rem, 4vw, 3.2rem);
+	line-height: 1;
+}
+
+.podium-points {
+	font-family: var(--font-display, var(--font-sans));
+	font-size: clamp(0.95rem, 1.4vw, 1.2rem);
+}
+
+.podium-gold .podium-block {
+	min-height: 250px;
+	background: var(--geel, #ffd700);
+}
+
+.podium-silver .podium-block {
+	min-height: 190px;
+	background: var(--silver, #dfe6ec);
+}
+
+.podium-bronze .podium-block {
+	min-height: 150px;
+	background: var(--oranje, #e09145);
+}
+
+.podium-silver { animation-delay: 0.3s; }
+.podium-gold { animation-delay: 0.55s; }
+.podium-bronze { animation-delay: 0.8s; }
+.podium-silver .podium-block { animation-delay: 0.35s; }
+.podium-gold .podium-block { animation-delay: 0.6s; }
+.podium-bronze .podium-block { animation-delay: 0.85s; }
+
+@keyframes podiumTeamIn {
+	from {
+		opacity: 0;
+		transform: translateY(-24px);
+	}
+	to {
+		opacity: 1;
+		transform: none;
+	}
+}
+
+@keyframes podiumRise {
+	from {
+		transform: translateY(100%);
+	}
+	to {
+		transform: translateY(0);
+	}
+}
+
+/* ============================================================
    Theme: eindejaarsquiz
    Chosen in /admin/settings, applied via <html data-theme>.
    Tokens remap the base palette; the rest restyles shared parts.
@@ -2954,6 +3191,7 @@ a:hover {
 	--oranje: #F7941D;
 	--geel: #FFD23F;
 	--rood: #EF4056;
+	--silver: #C6D4E0;
 	--goed: #0B7A55;
 	--fout: #D32440;
 	--rand: 4px;
@@ -3303,6 +3541,26 @@ a:hover {
 	color: var(--wit);
 	border: 2px solid var(--nacht);
 	border-radius: 999px;
+	font-weight: 700;
+	font-size: 0.78rem;
+	padding: 0.15rem 0.6rem;
+}
+
+[data-theme="eindejaarsquiz"] .presence-pill.offline {
+	background: var(--lucht-licht);
+	color: var(--nacht);
+	border: 2px solid var(--nacht);
+	border-radius: 999px;
+	font-weight: 700;
+	font-size: 0.78rem;
+	padding: 0.15rem 0.6rem;
+}
+
+[data-theme="eindejaarsquiz"] .sidebar-count {
+	background: var(--geel);
+	color: var(--nacht);
+	border: 2px solid var(--nacht);
+	font-weight: 700;
 }
 
 [data-theme="eindejaarsquiz"] .conn-pill {
@@ -3602,7 +3860,7 @@ a:hover {
 
 [data-theme="eindejaarsquiz"] .scoreboard-entry.silver,
 [data-theme="eindejaarsquiz"] .progress-row.silver {
-	background: var(--wit);
+	background: #C6D4E0;
 	color: var(--nacht);
 	border-color: var(--nacht);
 }
@@ -3649,6 +3907,118 @@ a:hover {
 
 [data-theme="eindejaarsquiz"] .reaction-float {
 	filter: drop-shadow(0 5px 0 var(--nacht));
+}
+
+/* ---- admin chrome ---- */
+
+[data-theme="eindejaarsquiz"] body.page-admin,
+[data-theme="eindejaarsquiz"] body.page-admin-login {
+	background: var(--lucht);
+	padding-bottom: 0;
+}
+
+[data-theme="eindejaarsquiz"] body.page-admin::after,
+[data-theme="eindejaarsquiz"] body.page-admin-login::after {
+	display: none;
+}
+
+[data-theme="eindejaarsquiz"] .admin-nav {
+	background: var(--wit);
+	border: 2px solid var(--nacht);
+	border-radius: 14px;
+}
+
+[data-theme="eindejaarsquiz"] .admin-nav-link {
+	color: var(--nacht);
+	font-weight: 700;
+}
+
+[data-theme="eindejaarsquiz"] .admin-nav-link:hover {
+	color: var(--nacht);
+	background: var(--lucht-licht);
+}
+
+[data-theme="eindejaarsquiz"] .admin-nav-link.active {
+	background: var(--nacht);
+	color: var(--wit);
+	box-shadow: none;
+}
+
+[data-theme="eindejaarsquiz"] .display-fab {
+	background: var(--oranje);
+	color: var(--nacht);
+	border: var(--rand) solid var(--nacht);
+	box-shadow: 0 var(--diepte) 0 var(--nacht);
+	bottom: 2.5rem;
+}
+
+[data-theme="eindejaarsquiz"] .display-fab:hover {
+	background: var(--geel);
+	color: var(--nacht);
+	transform: none;
+}
+
+[data-theme="eindejaarsquiz"] .display-fab:active {
+	transform: translateY(var(--diepte));
+	box-shadow: none;
+}
+
+/* ---- reveal hero & podium ---- */
+
+[data-theme="eindejaarsquiz"] body.page-display {
+	padding-bottom: 0;
+}
+
+[data-theme="eindejaarsquiz"] .scoreboard-hero {
+	background: var(--wit);
+	color: var(--nacht);
+	border: 8px solid var(--nacht);
+	border-radius: 34px;
+	box-shadow: 0 10px 0 var(--nacht);
+}
+
+[data-theme="eindejaarsquiz"] .scoreboard-hero .hero-kicker {
+	font-family: var(--font-display);
+	font-weight: 400;
+	letter-spacing: 0;
+	background: var(--geel);
+	color: var(--nacht);
+	border: var(--rand) solid var(--nacht);
+}
+
+[data-theme="eindejaarsquiz"] .scoreboard-hero .hero-photo .team-avatar.xl {
+	border: var(--rand) solid var(--nacht);
+	background: var(--nacht);
+}
+
+[data-theme="eindejaarsquiz"] .scoreboard-hero .hero-rank,
+[data-theme="eindejaarsquiz"] .scoreboard-hero .hero-name,
+[data-theme="eindejaarsquiz"] .scoreboard-hero .hero-points {
+	font-family: var(--font-display);
+	font-weight: 400;
+}
+
+[data-theme="eindejaarsquiz"] .podium-title {
+	color: var(--wit);
+}
+
+[data-theme="eindejaarsquiz"] .podium-name {
+	font-family: var(--font-display);
+	font-weight: 400;
+	color: var(--nacht);
+}
+
+[data-theme="eindejaarsquiz"] .podium-block {
+	border: var(--rand) solid var(--nacht);
+	border-bottom: none;
+	border-radius: 22px 22px 0 0;
+	color: var(--nacht);
+}
+
+[data-theme="eindejaarsquiz"] .podium-rank,
+[data-theme="eindejaarsquiz"] .podium-points {
+	font-family: var(--font-display);
+	font-weight: 400;
 }
 
 @media (max-width: 768px) {

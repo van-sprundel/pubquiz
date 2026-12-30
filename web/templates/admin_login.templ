@@ -1,7 +1,7 @@
 package templates
 
 templ AdminLoginPage(errMsg string) {
-	@Layout(t(ctx, "admin.login.title") + " - " + t(ctx, "home.title")) {
+	@Layout(t(ctx, "admin.login.title") + " - " + t(ctx, "home.title"), "admin-login") {
 		<div class="full-height">
 			<div class="card" style="max-width: 400px; width: 100%;">
 				<div class="flex justify-between items-center mb-2">

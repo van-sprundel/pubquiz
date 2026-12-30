@@ -85,6 +85,61 @@
 		});
 	}
 
+	// 2c. Scoreboard reveal: hold the hero card, then fly it into its row.
+	function initRevealHero() {
+		const layer = document.getElementById("display-reveal-hero");
+		if (!layer) return;
+		const hero = layer.querySelector(".scoreboard-hero");
+		if (!hero || hero.dataset.bound === "1") return;
+		hero.dataset.bound = "1";
+
+		const targetRowId = hero.dataset.targetRow || "";
+		const reduceMotion = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+		const hold = reduceMotion ? 700 : 1800;
+
+		// htmx settles the revealed row swap ~20ms after it lands and replaces the
+		// node, so hide the row once more after that before the hold starts.
+		const findRow = () => (targetRowId ? document.getElementById(targetRowId) : null);
+		const hideRow = () => {
+			const r = findRow();
+			if (r) r.classList.add("is-awaiting");
+		};
+		hideRow();
+		setTimeout(hideRow, 80);
+
+		setTimeout(() => {
+			const finish = () => {
+				hero.remove();
+				const row = findRow();
+				if (!row) return;
+				row.classList.remove("is-awaiting");
+				row.classList.add("row-landed");
+				setTimeout(() => row.classList.remove("row-landed"), 500);
+			};
+			const row = findRow();
+			if (!row || reduceMotion) {
+				finish();
+				return;
+			}
+			const from = hero.getBoundingClientRect();
+			const to = row.getBoundingClientRect();
+			if (!from.width || !to.width) {
+				finish();
+				return;
+			}
+			const dx = to.left + to.width / 2 - (from.left + from.width / 2);
+			const dy = to.top + to.height / 2 - (from.top + from.height / 2);
+			const scale = Math.min(to.width / from.width, to.height / from.height);
+			hero.style.transition = "transform 0.55s cubic-bezier(0.5, 0.05, 0.4, 1), opacity 0.55s ease-in";
+			hero.style.transformOrigin = "center center";
+			requestAnimationFrame(() => {
+				hero.style.transform = `translate(${dx}px, ${dy}px) scale(${scale})`;
+				hero.style.opacity = "0.15";
+			});
+			setTimeout(finish, 560);
+		}, hold);
+	}
+
 	// 2b. Display floating emoji reactions: random horizontal drift, auto-remove.
 	function scheduleDisplayReactions() {
 		const layer = document.getElementById("display-reactions");
@@ -218,16 +273,26 @@
 		if (e.detail && e.detail.type === "display-reaction") {
 			requestAnimationFrame(scheduleDisplayReactions);
 		}
+		if (e.detail && e.detail.type === "scoreboard-hero") {
+			requestAnimationFrame(initRevealHero);
+		}
 		if (e.detail && e.detail.type === "clear-drafts") {
 			clearLocalAnswerDrafts((e.detail.data || "").trim());
 		}
 	});
 
 	document.addEventListener("htmx:afterSwap", (e) => {
-		initAnswerDraft(e.detail ? e.detail.target : document);
-		initQuestionDnD(e.detail ? e.detail.target : document);
+		const target = e.detail ? e.detail.target : document;
+		initAnswerDraft(target);
+		initQuestionDnD(target);
 		scheduleChatToasts();
 		scheduleDisplayReactions();
+		initRevealHero();
+		// a stage swap moves on to a new screen; drop any hero still in flight
+		if (target && target.id === "display-main") {
+			const layer = document.getElementById("display-reveal-hero");
+			if (layer) layer.innerHTML = "";
+		}
 	});
 
 	// 5. Copy team code button on /admin/teams.

@@ -1,7 +1,7 @@
 package templates
 
 templ AdminLayout(activeTab string, teamCount int) {
-	@Layout(t(ctx, "admin.dashboard.title") + " - " + t(ctx, "home.title")) {
+	@Layout(t(ctx, "admin.dashboard.title") + " - " + t(ctx, "home.title"), "admin") {
 		<div class="admin-container" hx-ext="sse" sse-connect="/events/admin">
 			<header class="admin-topbar">
 				<div class="admin-topbar-left">
@@ -18,10 +18,6 @@ templ AdminLayout(activeTab string, teamCount int) {
 					</nav>
 				</div>
 				<div class="admin-topbar-right">
-					<a href="/display" target="_blank" class="button small accent">
-						@IconMonitor("15")
-						<span>{ t(ctx, "admin.scoreboard.openExternal") }</span>
-					</a>
 					<a
 						href="/admin/settings"
 						class={ "button small icon-only", templ.KV("secondary", activeTab != "settings") }
@@ -40,5 +36,14 @@ templ AdminLayout(activeTab string, teamCount int) {
 			{ children... }
 		</div>
 		<div id="modal-root"></div>
+		<a
+			href="/display"
+			target="_blank"
+			class="display-fab"
+			title={ t(ctx, "admin.scoreboard.openExternal") }
+			aria-label={ t(ctx, "admin.scoreboard.openExternal") }
+		>
+			@IconMonitor("22")
+		</a>
 	}
 }

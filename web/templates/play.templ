@@ -7,7 +7,7 @@ import (
 )
 
 templ PlayPage(team db.Team, state db.QuizState, activeQ *db.ActiveQuestionView, activeRound *db.RoundView, myAnswer *db.Answer) {
-	@Layout(team.Name + " - " + t(ctx, "home.title")) {
+	@Layout(team.Name + " - " + t(ctx, "home.title"), "play") {
 		<div class="play-container" hx-ext="sse" sse-connect="/events/play">
 			<div class="play-header">
 				<div class="play-header-left">

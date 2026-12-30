@@ -2,7 +2,7 @@ package templates
 
 import "pubquiz/web"
 
-templ Layout(title string) {
+templ Layout(title string, page string) {
 	<!DOCTYPE html>
 	<html lang={ currentLocale(ctx) } data-theme={ currentTheme(ctx) }>
 		<head>
@@ -15,7 +15,7 @@ templ Layout(title string) {
 			<script src={ web.AssetURL("sse.js") } defer></script>
 			<script src={ web.AssetURL("app.js") } defer></script>
 		</head>
-		<body>
+		<body class={ "page-" + page }>
 			{ children... }
 		</body>
 	</html>

@@ -275,7 +275,10 @@
     "autoReveal": "Auto Onthullen",
     "pauseAuto": "Pauzeer Auto",
     "revealAll": "Alles Tonen",
-    "reset": "Reset Onthulling"
+    "reset": "Reset Onthulling",
+    "newTeam": "Nieuw team",
+    "ofTotal": "van",
+    "podiumTitle": "Eindstand"
   },
   "display": {
     "title": "Quiz Display",

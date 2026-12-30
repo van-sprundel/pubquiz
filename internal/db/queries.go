@@ -1037,6 +1037,16 @@ func (s *Store) SetScoreboardRevealedCount(count int) error {
 	return err
 }
 
+// AllQuestionsClosed reports whether the quiz has questions and none are left to play.
+func (s *Store) AllQuestionsClosed() (bool, error) {
+	var total, open int
+	err := s.db.QueryRow(`SELECT COUNT(*), COALESCE(SUM(CASE WHEN status != 'closed' THEN 1 ELSE 0 END), 0) FROM questions`).Scan(&total, &open)
+	if err != nil {
+		return false, err
+	}
+	return total > 0 && open == 0, nil
+}
+
 func (s *Store) ResetQuizState() error {
 	tx, err := s.db.Begin()
 	if err != nil {
