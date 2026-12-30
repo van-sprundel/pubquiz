@@ -5,20 +5,20 @@ import (
 	"strings"
 
 	"pubquiz/internal/db"
+	"pubquiz/web"
 )
 
 templ DisplayPage(state db.QuizState, activeQ *db.ActiveQuestionView, activeRound *db.RoundView, roundProgress *db.RoundProgressView, scoreboard []db.ScoreboardEntry, quizFinished bool) {
-	@Layout(t(ctx, "display.title") + " - " + t(ctx, "home.title"), "display") {
+	@Layout(t(ctx, "display.title")+" - "+t(ctx, "home.title"), "display") {
 		<div class="display-page" hx-ext="sse" sse-connect="/events/display">
 			<div id="display-main" class="display-main" sse-swap="display-stage" hx-swap="innerHTML">
 				@DisplayMain(state, activeQ, activeRound, roundProgress, scoreboard, quizFinished)
 			</div>
 			<!-- Hidden SSE sinks for targeted OOB updates -->
 			<div style="display:none;" sse-swap="question-status" hx-swap="innerHTML"></div>
-			<div style="display:none;" sse-swap="scoreboard-reveal" hx-swap="innerHTML"></div>
 			<div style="display:none;" sse-swap="chat-control" hx-swap="innerHTML"></div>
-			<div id="display-reveal-hero" class="reveal-hero-layer" sse-swap="scoreboard-hero" hx-swap="innerHTML"></div>
-			<div id="connection-indicator" class="connection-indicator" aria-label="SSE connection">●</div>
+			<div id="display-reveal-hero" class="reveal-hero-layer" sse-swap="scoreboard-reveal" hx-swap="beforeend settle:0"></div>
+			<div id="connection-indicator" class="connection-indicator" aria-label="SSE connection"></div>
 			<div
 				id="display-reactions"
 				class="reaction-layer"
@@ -47,7 +47,7 @@ templ DisplayMain(state db.QuizState, activeQ *db.ActiveQuestionView, activeRoun
 						<p class="no-scores">{ t(ctx, "scoreboard.noScores") }</p>
 					} else {
 						for i, entry := range scoreboard {
-							@DisplayScoreboardRow(i, len(scoreboard), entry, isScoreRevealed(i, len(scoreboard), state.ScoreboardRevealedCount), false)
+							@DisplayScoreboardRow(i, entry, isScoreRevealed(i, len(scoreboard), state.ScoreboardRevealedCount))
 						}
 					}
 				</div>
@@ -99,9 +99,7 @@ templ DisplayMain(state db.QuizState, activeQ *db.ActiveQuestionView, activeRoun
 		</div>
 	} else {
 		<div class="waiting-display">
-			<div class="waiting-emblem">
-				@IconTrophy("64")
-			</div>
+			<img class="waiting-emblem" src={ web.AssetURL("pubquiz-logo.svg") } alt="" width="256" height="256"/>
 			<div class="logo-area">
 				<h1>{ t(ctx, "home.title") }</h1>
 			</div>
@@ -293,38 +291,35 @@ templ DisplayQuestionStatus(locked bool, oob bool) {
 	</span>
 }
 
-templ DisplayScoreboardRow(index int, total int, entry db.ScoreboardEntry, revealed bool, oob bool) {
+templ DisplayScoreboardRow(index int, entry db.ScoreboardEntry, revealed bool) {
 	<div
 		id={ scoreRowID(entry.TeamID) }
-		if oob {
-			hx-swap-oob="outerHTML"
-		}
-		class={ "scoreboard-entry", rankClass(index), templ.KV("revealed", revealed), templ.KV("hidden", !revealed) }
+		class={ "scoreboard-entry", rankClass(index), templ.KV("is-concealed", !revealed) }
 	>
 		<span class="rank tabular">#{ fmt.Sprint(index + 1) }</span>
-		@TeamAvatar(entry.TeamName, entry.AvatarURL, "md")
-		<span class="team-name">{ entry.TeamName }</span>
-		<span class="points tabular">{ fmtPoints(entry.TotalPoints) }</span>
+		if revealed {
+			@TeamAvatar(entry.TeamName, entry.AvatarURL, "md")
+			<span class="team-name">{ entry.TeamName }</span>
+			<span class="points tabular">{ fmtPoints(entry.TotalPoints) }</span>
+		}
 	</div>
 }
 
-templ DisplayScoreboardRevealRows(entries []db.ScoreboardEntry, indices []int, revealed bool) {
-	for _, idx := range indices {
-		if idx >= 0 && idx < len(entries) {
-			@DisplayScoreboardRow(idx, len(entries), entries[idx], revealed, true)
-		}
-	}
-}
-
-templ DisplayScoreboardHero(index int, total int, entry db.ScoreboardEntry) {
-	<div class="scoreboard-hero" data-target-row={ scoreRowID(entry.TeamID) }>
-		<span class="hero-kicker">{ t(ctx, "scoreboard.newTeam") }</span>
+templ DisplayScoreboardReveal(entries []db.ScoreboardEntry, index int, finale bool) {
+	{{ entry := entries[index] }}
+	<div class={ "scoreboard-hero", rankClass(index) } hidden>
+		<span class="hero-rank tabular">#{ fmt.Sprint(index + 1) } { t(ctx, "scoreboard.ofTotal") } { fmt.Sprint(len(entries)) }</span>
 		<div class="hero-photo">
 			@TeamAvatar(entry.TeamName, entry.AvatarURL, "xl")
 		</div>
-		<span class="hero-rank tabular">#{ fmt.Sprint(index + 1) } { t(ctx, "scoreboard.ofTotal") } { fmt.Sprint(total) }</span>
 		<span class="hero-name">{ entry.TeamName }</span>
 		<span class="hero-points tabular">{ fmtPoints(entry.TotalPoints) } { pointsWord(ctx, entry.TotalPoints) }</span>
+		<template>
+			@DisplayScoreboardRow(index, entry, true)
+			if finale {
+				@DisplayPodium(entries)
+			}
+		</template>
 	</div>
 }
 

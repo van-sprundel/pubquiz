@@ -8,7 +8,8 @@ templ Layout(title string, page string) {
 		<head>
 			<meta charset="utf-8"/>
 			<meta name="viewport" content="width=device-width, initial-scale=1"/>
-			<link rel="icon" href={ web.AssetURL("favicon.png") }/>
+			<link rel="icon" type="image/png" sizes="64x64" href={ web.AssetURL("favicon.png") }/>
+			<link rel="icon" type="image/svg+xml" sizes="any" href={ web.AssetURL("pubquiz-logo.svg") }/>
 			<title>{ title }</title>
 			<link rel="stylesheet" href={ web.AssetURL("app.css") }/>
 			<script src={ web.AssetURL("htmx.min.js") } defer></script>

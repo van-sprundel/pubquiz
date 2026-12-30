@@ -412,8 +412,8 @@ func TestFullQuizLifecycleAndSSE(t *testing.T) {
 	}
 	resp.Body.Close()
 	sbEv := displaySSE.nextEvent(t, "display-stage")
-	if !strings.Contains(sbEv.Data, "Alpha Squad") {
-		t.Fatalf("expected scoreboard in display SSE, got %s", sbEv.Data)
+	if !strings.Contains(sbEv.Data, "is-concealed") || strings.Contains(sbEv.Data, "Alpha Squad") {
+		t.Fatalf("expected concealed scoreboard slots in display SSE, got %s", sbEv.Data)
 	}
 
 	resp, err = env.adminCli.Post(env.srv.URL+"/admin/scoreboard/reveal/next", "", nil)
@@ -422,12 +422,38 @@ func TestFullQuizLifecycleAndSSE(t *testing.T) {
 	}
 	resp.Body.Close()
 	revEv := displaySSE.nextEvent(t, "scoreboard-reveal")
-	if !strings.Contains(revEv.Data, "revealed") {
-		t.Fatalf("expected revealed row OOB, got %s", revEv.Data)
+	if !strings.Contains(revEv.Data, "scoreboard-hero") || !strings.Contains(revEv.Data, "<template>") || !strings.Contains(revEv.Data, "Beta Squad") {
+		t.Fatalf("expected last-place card and landing row in one reveal, got %s", revEv.Data)
 	}
 	st, _ = env.store.GetQuizState()
 	if st.ScoreboardRevealedCount != 1 {
 		t.Fatalf("expected revealed count 1, got %d", st.ScoreboardRevealedCount)
+	}
+
+	// Closing the last question lets the winner's reveal carry the podium.
+	resp, err = env.adminCli.Post(fmt.Sprintf("%s/admin/live/close/%d", env.srv.URL, q2.ID), "", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp.Body.Close()
+	resp, err = env.adminCli.Post(env.srv.URL+"/admin/scoreboard/reveal/next", "", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp.Body.Close()
+	revEv = displaySSE.nextEvent(t, "scoreboard-reveal")
+	if !strings.Contains(revEv.Data, "scoreboard-hero gold") || !strings.Contains(revEv.Data, "podium-display") {
+		t.Fatalf("expected winner reveal with a podium, got %s", revEv.Data)
+	}
+
+	resp, err = env.adminCli.Post(env.srv.URL+"/admin/scoreboard/reveal/reset", "", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp.Body.Close()
+	sbEv = displaySSE.nextEvent(t, "display-stage")
+	if strings.Count(sbEv.Data, "is-concealed") != 2 || strings.Contains(sbEv.Data, "podium-display") {
+		t.Fatalf("expected reset to restore concealed standings from the podium, got %s", sbEv.Data)
 	}
 
 	// 10. Chat message -> toast on display + admin moderation delete + visibility toggle.

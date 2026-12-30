@@ -77,20 +77,8 @@ func (h *Handler) broadcastDisplayQuestionClosed() {
 	})
 }
 
-func (h *Handler) broadcastDisplayScoreboardRows(entries []db.ScoreboardEntry, indices []int, revealed bool) {
-	if len(indices) == 0 {
-		return
-	}
+func (h *Handler) broadcastDisplayScoreboardReveal(entries []db.ScoreboardEntry, index int, finale bool) {
 	h.hub.BroadcastByLocale(hub.TopicDisplay, "scoreboard-reveal", func(loc string) string {
-		return renderString(loc, templates.DisplayScoreboardRevealRows(entries, indices, revealed))
-	})
-}
-
-func (h *Handler) broadcastDisplayScoreboardHero(entries []db.ScoreboardEntry, index int) {
-	if index < 0 || index >= len(entries) {
-		return
-	}
-	h.hub.BroadcastByLocale(hub.TopicDisplay, "scoreboard-hero", func(loc string) string {
-		return renderString(loc, templates.DisplayScoreboardHero(index, len(entries), entries[index]))
+		return renderString(loc, templates.DisplayScoreboardReveal(entries, index, finale))
 	})
 }

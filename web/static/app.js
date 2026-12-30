@@ -85,59 +85,73 @@
 		});
 	}
 
-	// 2c. Scoreboard reveal: hold the hero card, then fly it into its row.
-	function initRevealHero() {
-		const layer = document.getElementById("display-reveal-hero");
-		if (!layer) return;
-		const hero = layer.querySelector(".scoreboard-hero");
-		if (!hero || hero.dataset.bound === "1") return;
-		hero.dataset.bound = "1";
-
-		const targetRowId = hero.dataset.targetRow || "";
-		const reduceMotion = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-		const hold = reduceMotion ? 700 : 1800;
-
-		// htmx settles the revealed row swap ~20ms after it lands and replaces the
-		// node, so hide the row once more after that before the hold starts.
-		const findRow = () => (targetRowId ? document.getElementById(targetRowId) : null);
-		const hideRow = () => {
-			const r = findRow();
-			if (r) r.classList.add("is-awaiting");
-		};
-		hideRow();
-		setTimeout(hideRow, 80);
-
-		setTimeout(() => {
-			const finish = () => {
+	// Each event carries the card and the row to install when the card lands.
+	async function playScoreboardReveals(layer) {
+		if (layer.classList.contains("is-playing")) return;
+		layer.classList.add("is-playing");
+		try {
+			while (layer.firstElementChild) {
+				const hero = layer.firstElementChild;
+				await revealScoreboardTeam(hero, layer);
 				hero.remove();
-				const row = findRow();
-				if (!row) return;
-				row.classList.remove("is-awaiting");
-				row.classList.add("row-landed");
-				setTimeout(() => row.classList.remove("row-landed"), 500);
-			};
-			const row = findRow();
-			if (!row || reduceMotion) {
-				finish();
-				return;
 			}
+		} finally {
+			layer.classList.remove("is-playing", "is-spotlit");
+		}
+	}
+
+	async function revealScoreboardTeam(hero, layer) {
+		const [revealedRow, podium] = hero.querySelector("template").content.children;
+		const row = document.getElementById(revealedRow.id);
+		if (!row?.classList.contains("is-concealed")) return;
+
+		const animate = hero.animate && !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+		row.scrollIntoView({ block: "nearest", inline: "nearest" });
+		if (animate) {
+			hero.hidden = false;
+			layer.classList.add("is-spotlit");
+			const arrival = hero.animate([
+				{ opacity: 0, transform: "translateY(24px) scale(0.82)", easing: "cubic-bezier(0.2, 0.75, 0.3, 1.15)" },
+				{ opacity: 1, transform: "none", offset: 0.25 },
+				{ opacity: 1, transform: "none" },
+			], 1650);
+			await arrival.finished.catch(() => {});
+			if (!row.isConnected || !hero.isConnected) return;
+
+			row.scrollIntoView({ block: "nearest", inline: "nearest" });
 			const from = hero.getBoundingClientRect();
 			const to = row.getBoundingClientRect();
-			if (!from.width || !to.width) {
-				finish();
-				return;
-			}
 			const dx = to.left + to.width / 2 - (from.left + from.width / 2);
 			const dy = to.top + to.height / 2 - (from.top + from.height / 2);
 			const scale = Math.min(to.width / from.width, to.height / from.height);
-			hero.style.transition = "transform 0.55s cubic-bezier(0.5, 0.05, 0.4, 1), opacity 0.55s ease-in";
-			hero.style.transformOrigin = "center center";
-			requestAnimationFrame(() => {
-				hero.style.transform = `translate(${dx}px, ${dy}px) scale(${scale})`;
-				hero.style.opacity = "0.15";
-			});
-			setTimeout(finish, 560);
-		}, hold);
+			layer.classList.remove("is-spotlit");
+			const flight = hero.animate([
+				{ transform: "none" },
+				{ transform: `translate(${dx}px, ${dy}px) scale(${scale})` },
+			], { duration: 525, easing: "cubic-bezier(0.5, 0, 0.3, 1)", fill: "forwards" });
+			await flight.finished.catch(() => {});
+			if (!row.isConnected || !hero.isConnected) return;
+			hero.hidden = true;
+		}
+
+		const scoreboard = row.closest(".scoreboard-display");
+		row.replaceWith(revealedRow);
+		if (animate) {
+			const landing = revealedRow.animate([
+				{ transform: "scale(0.98)", filter: "brightness(1.25)" },
+				{ transform: "none", filter: "none" },
+			], { duration: 420, easing: "ease-out" });
+			if (podium) await landing.finished.catch(() => {});
+		}
+		if (podium && hero.isConnected) scoreboard.replaceWith(podium);
+	}
+
+	function clearScoreboardReveals() {
+		const layer = document.getElementById("display-reveal-hero");
+		if (!layer) return;
+		layer.firstElementChild?.getAnimations?.().forEach(animation => animation.cancel());
+		layer.replaceChildren();
+		layer.classList.remove("is-spotlit");
 	}
 
 	// 2b. Display floating emoji reactions: random horizontal drift, auto-remove.
@@ -284,6 +298,12 @@
 		}
 	}
 
+	document.addEventListener("htmx:sseBeforeMessage", (e) => {
+		if (e.detail?.type === "display-stage" && e.target.id === "display-main") {
+			clearScoreboardReveals();
+		}
+	});
+
 	document.addEventListener("htmx:sseMessage", (e) => {
 		if (e.detail && e.detail.type === "chat-message") {
 			requestAnimationFrame(scheduleChatToasts);
@@ -291,8 +311,8 @@
 		if (e.detail && e.detail.type === "display-reaction") {
 			requestAnimationFrame(scheduleDisplayReactions);
 		}
-		if (e.detail && e.detail.type === "scoreboard-hero") {
-			requestAnimationFrame(initRevealHero);
+		if (e.detail?.type === "scoreboard-reveal" && e.target.id === "display-reveal-hero") {
+			playScoreboardReveals(e.target);
 		}
 		if (e.detail && e.detail.type === "clear-drafts") {
 			clearLocalAnswerDrafts((e.detail.data || "").trim());
@@ -305,12 +325,6 @@
 		initQuestionDnD(target);
 		scheduleChatToasts();
 		scheduleDisplayReactions();
-		initRevealHero();
-		// a stage swap moves on to a new screen; drop any hero still in flight
-		if (target && target.id === "display-main") {
-			const layer = document.getElementById("display-reveal-hero");
-			if (layer) layer.innerHTML = "";
-		}
 	});
 
 	// 5. Copy team code button on /admin/teams.

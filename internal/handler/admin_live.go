@@ -343,6 +343,9 @@ func (h *Handler) adminClearQuestionAnswers(w http.ResponseWriter, r *http.Reque
 }
 
 func (h *Handler) adminLiveToggleScoreboard(w http.ResponseWriter, r *http.Request) {
+	h.scoreboardMu.Lock()
+	defer h.scoreboardMu.Unlock()
+
 	state, err := h.store.GetQuizState()
 	if err != nil {
 		http.Error(w, "failed to load state", http.StatusInternalServerError)
@@ -769,6 +772,9 @@ func (h *Handler) adminScoreboardPartial(w http.ResponseWriter, r *http.Request)
 }
 
 func (h *Handler) adminScoreboardToggle(w http.ResponseWriter, r *http.Request) {
+	h.scoreboardMu.Lock()
+	defer h.scoreboardMu.Unlock()
+
 	state, err := h.store.GetQuizState()
 	if err != nil {
 		http.Error(w, "failed to load state", http.StatusInternalServerError)
@@ -784,6 +790,9 @@ func (h *Handler) adminScoreboardToggle(w http.ResponseWriter, r *http.Request) 
 }
 
 func (h *Handler) adminRevealNext(w http.ResponseWriter, r *http.Request) {
+	h.scoreboardMu.Lock()
+	defer h.scoreboardMu.Unlock()
+
 	state, err := h.store.GetQuizState()
 	if err != nil {
 		http.Error(w, "failed to load state", http.StatusInternalServerError)
@@ -804,14 +813,7 @@ func (h *Handler) adminRevealNext(w http.ResponseWriter, r *http.Request) {
 		revealIdx := len(entries) - newCount
 		if state.ScoreboardVisible {
 			finished, _ := h.store.AllQuestionsClosed()
-			if newCount >= len(entries) && finished {
-				// revealing the last team ends the quiz, so the podium takes over
-				h.broadcastDisplayStage()
-			} else {
-				// row first so the hero knows where to land
-				h.broadcastDisplayScoreboardRows(entries, []int{revealIdx}, true)
-				h.broadcastDisplayScoreboardHero(entries, revealIdx)
-			}
+			h.broadcastDisplayScoreboardReveal(entries, revealIdx, finished && revealIdx == 0)
 		}
 	}
 	h.hub.Broadcast(hub.TopicAdmin, hub.Event{Name: "scoreboard-updated", Data: "reveal"})
@@ -819,6 +821,9 @@ func (h *Handler) adminRevealNext(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) adminRevealAll(w http.ResponseWriter, r *http.Request) {
+	h.scoreboardMu.Lock()
+	defer h.scoreboardMu.Unlock()
+
 	state, err := h.store.GetQuizState()
 	if err != nil {
 		http.Error(w, "failed to load state", http.StatusInternalServerError)
@@ -830,54 +835,34 @@ func (h *Handler) adminRevealAll(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	prev := state.ScoreboardRevealedCount
 	if err := h.store.SetScoreboardRevealedCount(len(entries)); err != nil {
 		http.Error(w, "failed to update reveal", http.StatusInternalServerError)
 		return
 	}
 
 	if state.ScoreboardVisible {
-		finished, _ := h.store.AllQuestionsClosed()
-		if finished && len(entries) > 0 {
-			h.broadcastDisplayStage()
-		} else {
-			var toReveal []int
-			for i := range entries {
-				displayIdx := len(entries) - 1 - i
-				if displayIdx >= prev {
-					toReveal = append(toReveal, i)
-				}
-			}
-			h.broadcastDisplayScoreboardRows(entries, toReveal, true)
-		}
+		h.broadcastDisplayStage()
 	}
 	h.hub.Broadcast(hub.TopicAdmin, hub.Event{Name: "scoreboard-updated", Data: "reveal"})
 	h.adminScoreboardPartial(w, r)
 }
 
 func (h *Handler) adminRevealReset(w http.ResponseWriter, r *http.Request) {
+	h.scoreboardMu.Lock()
+	defer h.scoreboardMu.Unlock()
+
 	state, err := h.store.GetQuizState()
 	if err != nil {
 		http.Error(w, "failed to load state", http.StatusInternalServerError)
 		return
 	}
-	entries, err := h.store.GetScoreboard()
-	if err != nil {
-		http.Error(w, "failed to load scoreboard", http.StatusInternalServerError)
-		return
-	}
-
 	if err := h.store.SetScoreboardRevealedCount(0); err != nil {
 		http.Error(w, "failed to reset reveal", http.StatusInternalServerError)
 		return
 	}
 
 	if state.ScoreboardVisible {
-		indices := make([]int, len(entries))
-		for i := range entries {
-			indices[i] = i
-		}
-		h.broadcastDisplayScoreboardRows(entries, indices, false)
+		h.broadcastDisplayStage()
 	}
 	h.hub.Broadcast(hub.TopicAdmin, hub.Event{Name: "scoreboard-updated", Data: "reveal"})
 	h.adminScoreboardPartial(w, r)

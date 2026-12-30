@@ -6,6 +6,7 @@ import (
 	"io/fs"
 	"log"
 	"net/http"
+	"sync"
 
 	"github.com/a-h/templ"
 
@@ -31,6 +32,8 @@ type Handler struct {
 	uploadDir string
 	opts      Options
 	typeSafe  *grading.TypeSafeClient
+
+	scoreboardMu sync.Mutex
 }
 
 func New(store *db.Store, authMgr *auth.Manager, h *hub.Hub, uploadDir string) *Handler {
