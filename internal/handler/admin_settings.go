@@ -102,6 +102,7 @@ func (h *Handler) loadSettingsViewData(r *http.Request, flashMsg string, flashEr
 		APIToken:            apiTok,
 		APITokenFromEnv:     apiFromEnv,
 		BaseURL:             baseURL,
+		Theme:               h.quizTheme(),
 		FlashMsg:            flashMsg,
 		FlashErr:            flashErr,
 	}

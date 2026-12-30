@@ -252,7 +252,13 @@
       "dangerTitle": "Quiz Maintenance",
       "dangerDescription": "Use these actions between quizzes. Reset clears all submitted answers, scores, and display state and unlocks team names; Wipe also deletes all chat messages.",
       "quizReset": "Quiz reset. All answers and scores cleared, screen cleared, and team names unlocked.",
-      "dataWiped": "All answers and chat messages wiped."
+      "dataWiped": "All answers and chat messages wiped.",
+      "themeTitle": "Theme",
+      "themeDescription": "Choose the look of the app and the broadcast screen. Reload phones and display after switching.",
+      "themeLabel": "Style",
+      "themeDefault": "Default",
+      "themeQuiz": "Eindejaarsquiz (Bungee)",
+      "themeSave": "Apply"
     },
     "status": {
       "pending": "pending",

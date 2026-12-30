@@ -11,6 +11,22 @@
  * }
  */
 
+@font-face {
+	font-family: "Bungee";
+	src: url("/static/fonts/bungee-400.woff2") format("woff2");
+	font-weight: 400;
+	font-style: normal;
+	font-display: swap;
+}
+
+@font-face {
+	font-family: "Inter";
+	src: url("/static/fonts/inter-latin.woff2") format("woff2");
+	font-weight: 100 900;
+	font-style: normal;
+	font-display: swap;
+}
+
 :root {
 	--font-sans: "Allo Variable", "Allo", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
 	--primary: #9DD6DD;
@@ -2902,5 +2918,763 @@ a:hover {
 
 	.admin-topbar {
 		padding-bottom: 0.65rem;
+	}
+}
+
+/* ============================================================
+   Theme: eindejaarsquiz
+   Chosen in /admin/settings, applied via <html data-theme>.
+   Tokens remap the base palette; the rest restyles shared parts.
+   ============================================================ */
+
+[data-theme="eindejaarsquiz"] {
+	--font-sans: "Inter", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+	--font-display: "Bungee", "Inter", system-ui, sans-serif;
+
+	--primary: #8FD4DA;
+	--primary-hover: #7BC4CC;
+	--accent: #F7941D;
+	--accent-hover: #D97F1A;
+	--bg: #8FD4DA;
+	--bg-light: #A6E0E4;
+	--bg-card: #FFFFFF;
+	--text: #1B1440;
+	--text-muted: #4E4A75;
+	--secondary: #1B1440;
+	--secondary-hover: #2C2360;
+	--success: #0B7A55;
+	--warning: #C97A00;
+	--error: #D32440;
+	--border: #1B1440;
+
+	--lucht: #8FD4DA;
+	--lucht-licht: #A6E0E4;
+	--nacht: #1B1440;
+	--wit: #FFFFFF;
+	--oranje: #F7941D;
+	--geel: #FFD23F;
+	--rood: #EF4056;
+	--goed: #0B7A55;
+	--fout: #D32440;
+	--rand: 4px;
+	--hoek: 16px;
+	--diepte: 5px;
+}
+
+[data-theme="eindejaarsquiz"] html,
+[data-theme="eindejaarsquiz"] body {
+	font-weight: 500;
+}
+
+[data-theme="eindejaarsquiz"] body {
+	background: repeating-conic-gradient(from 0deg at 50% 70%, var(--lucht-licht) 0 10deg, var(--lucht) 10deg 20deg) fixed;
+	padding-bottom: 34px;
+}
+
+[data-theme="eindejaarsquiz"] body::after {
+	content: "";
+	position: fixed;
+	inset: auto 0 0 0;
+	height: 24px;
+	border-top: var(--rand) solid var(--nacht);
+	background: repeating-linear-gradient(45deg, var(--oranje) 0 18px, var(--rood) 18px 36px);
+	pointer-events: none;
+	z-index: 900;
+}
+
+[data-theme="eindejaarsquiz"] h1,
+[data-theme="eindejaarsquiz"] h2,
+[data-theme="eindejaarsquiz"] h3,
+[data-theme="eindejaarsquiz"] .admin-brand {
+	font-family: var(--font-display);
+	font-weight: 400;
+	letter-spacing: 0;
+	line-height: 1.1;
+	overflow-wrap: break-word;
+}
+
+[data-theme="eindejaarsquiz"] h1 {
+	font-size: clamp(1.75rem, 8vw, 2.25rem);
+	color: var(--nacht);
+}
+
+[data-theme="eindejaarsquiz"] h1:has(+ .language-switcher),
+[data-theme="eindejaarsquiz"] h1 + .language-switcher {
+	flex-shrink: 0;
+}
+
+[data-theme="eindejaarsquiz"] h2 {
+	font-size: 1.35rem;
+}
+
+[data-theme="eindejaarsquiz"] h3 {
+	font-size: 1.1rem;
+}
+
+[data-theme="eindejaarsquiz"] .card,
+[data-theme="eindejaarsquiz"] .sidebar-card {
+	background: var(--wit);
+	border: var(--rand) solid var(--nacht);
+	border-radius: var(--hoek);
+	box-shadow: 0 var(--diepte) 0 var(--nacht);
+	color: var(--nacht);
+}
+
+[data-theme="eindejaarsquiz"] .modal {
+	background: var(--wit);
+	border: var(--rand) solid var(--nacht);
+	border-radius: 22px;
+	box-shadow: 0 8px 0 var(--nacht);
+}
+
+[data-theme="eindejaarsquiz"] .modal-overlay {
+	background: rgba(27, 20, 64, 0.55);
+}
+
+[data-theme="eindejaarsquiz"] .modal-footer {
+	background: var(--bg-light);
+	border-radius: 0 0 18px 18px;
+}
+
+[data-theme="eindejaarsquiz"] button,
+[data-theme="eindejaarsquiz"] .button {
+	background: var(--oranje);
+	color: var(--nacht);
+	border: var(--rand) solid var(--nacht);
+	border-radius: var(--hoek);
+	box-shadow: 0 var(--diepte) 0 var(--nacht);
+	font-family: var(--font-display);
+	font-weight: 400;
+	font-size: 1.15rem;
+	line-height: 1;
+	min-height: 52px;
+	padding: 0.75rem 1.25rem;
+	text-transform: none;
+	transition: transform 0.08s ease, box-shadow 0.08s ease, background 0.15s ease;
+}
+
+[data-theme="eindejaarsquiz"] button:hover:not(:disabled),
+[data-theme="eindejaarsquiz"] .button:hover {
+	background: var(--oranje);
+	color: var(--nacht);
+	transform: none;
+}
+
+[data-theme="eindejaarsquiz"] button:active:not(:disabled),
+[data-theme="eindejaarsquiz"] .button:active {
+	transform: translateY(var(--diepte));
+	box-shadow: none;
+}
+
+[data-theme="eindejaarsquiz"] button:disabled,
+[data-theme="eindejaarsquiz"] .button:disabled {
+	background: #D9DDE3;
+	color: #6D6A85;
+	opacity: 1;
+	cursor: not-allowed;
+}
+
+[data-theme="eindejaarsquiz"] button.secondary,
+[data-theme="eindejaarsquiz"] .button.secondary {
+	background: var(--wit);
+	color: var(--nacht);
+	border: var(--rand) solid var(--nacht);
+}
+
+[data-theme="eindejaarsquiz"] button.secondary:hover:not(:disabled),
+[data-theme="eindejaarsquiz"] .button.secondary:hover {
+	background: var(--geel);
+	color: var(--nacht);
+	border-color: var(--nacht);
+}
+
+[data-theme="eindejaarsquiz"] button.accent,
+[data-theme="eindejaarsquiz"] .button.accent {
+	background: var(--oranje);
+	color: var(--nacht);
+}
+
+[data-theme="eindejaarsquiz"] button.accent:hover:not(:disabled),
+[data-theme="eindejaarsquiz"] .button.accent:hover {
+	background: var(--oranje);
+	color: var(--nacht);
+}
+
+[data-theme="eindejaarsquiz"] button.success {
+	background: var(--goed);
+	color: var(--wit);
+}
+
+[data-theme="eindejaarsquiz"] button.success:hover:not(:disabled) {
+	background: var(--goed);
+	color: var(--wit);
+}
+
+[data-theme="eindejaarsquiz"] button.warning {
+	background: var(--geel);
+	color: var(--nacht);
+}
+
+[data-theme="eindejaarsquiz"] button.warning:hover:not(:disabled) {
+	background: var(--geel);
+	color: var(--nacht);
+}
+
+[data-theme="eindejaarsquiz"] button.danger,
+[data-theme="eindejaarsquiz"] .button.danger {
+	background: var(--fout);
+	color: var(--wit);
+}
+
+[data-theme="eindejaarsquiz"] button.danger:hover:not(:disabled),
+[data-theme="eindejaarsquiz"] .button.danger:hover {
+	background: var(--fout);
+	color: var(--wit);
+}
+
+[data-theme="eindejaarsquiz"] button.danger-ghost,
+[data-theme="eindejaarsquiz"] .button.danger-ghost {
+	background: transparent;
+	color: var(--text-muted);
+	border: 2px solid transparent;
+	box-shadow: none;
+}
+
+[data-theme="eindejaarsquiz"] button.danger-ghost:hover:not(:disabled),
+[data-theme="eindejaarsquiz"] .button.danger-ghost:hover {
+	background: var(--wit);
+	color: var(--fout);
+	border-color: var(--fout);
+}
+
+[data-theme="eindejaarsquiz"] button.small,
+[data-theme="eindejaarsquiz"] .button.small {
+	font-size: 0.8rem;
+	min-height: 34px;
+	padding: 0.4rem 0.75rem;
+}
+
+[data-theme="eindejaarsquiz"] button.icon-only,
+[data-theme="eindejaarsquiz"] .button.icon-only {
+	font-family: var(--font-sans);
+	min-width: 34px;
+	min-height: 34px;
+	padding: 0.35rem;
+}
+
+/* compact widget buttons stay small inside the chunky theme */
+[data-theme="eindejaarsquiz"] .lang-btn,
+[data-theme="eindejaarsquiz"] .chat-reaction-btn,
+[data-theme="eindejaarsquiz"] .tab,
+[data-theme="eindejaarsquiz"] .sidebar-tab,
+[data-theme="eindejaarsquiz"] .view-toggle-group button,
+[data-theme="eindejaarsquiz"] .live-q-chip button,
+[data-theme="eindejaarsquiz"] .grade-btn,
+[data-theme="eindejaarsquiz"] .accept-btn,
+[data-theme="eindejaarsquiz"] .message-input-container button {
+	font-family: var(--font-sans);
+	font-size: 0.85rem;
+	min-height: 0;
+	padding: 0.4rem 0.7rem;
+	border-radius: 10px;
+	box-shadow: none;
+	border: 2px solid var(--nacht);
+	background: var(--wit);
+	color: var(--nacht);
+}
+
+[data-theme="eindejaarsquiz"] .lang-btn:hover:not(:disabled),
+[data-theme="eindejaarsquiz"] .sidebar-tab:hover:not(:disabled),
+[data-theme="eindejaarsquiz"] .chat-reaction-btn:hover:not(:disabled),
+[data-theme="eindejaarsquiz"] .tab:hover:not(:disabled),
+[data-theme="eindejaarsquiz"] .view-toggle-group button:hover:not(:disabled),
+[data-theme="eindejaarsquiz"] .live-q-chip button:hover:not(:disabled),
+[data-theme="eindejaarsquiz"] .grade-btn:hover:not(:disabled),
+[data-theme="eindejaarsquiz"] .accept-btn:hover:not(:disabled) {
+	background: var(--geel);
+	color: var(--nacht);
+}
+
+[data-theme="eindejaarsquiz"] .lang-btn.active,
+[data-theme="eindejaarsquiz"] .tab.active,
+[data-theme="eindejaarsquiz"] .sidebar-tab.active {
+	background: var(--nacht);
+	color: var(--wit);
+}
+
+[data-theme="eindejaarsquiz"] .grade-btn.active-correct {
+	background: var(--goed);
+	color: var(--wit);
+	border-color: var(--nacht);
+}
+
+[data-theme="eindejaarsquiz"] .grade-btn.active-wrong {
+	background: var(--fout);
+	color: var(--wit);
+	border-color: var(--nacht);
+}
+
+[data-theme="eindejaarsquiz"] .avatar-trigger-btn {
+	background: transparent;
+	border: none;
+	box-shadow: none;
+	min-height: 0;
+	padding: 0;
+}
+
+[data-theme="eindejaarsquiz"] .avatar-trigger-btn:hover:not(:disabled) {
+	background: transparent;
+	transform: none;
+}
+
+[data-theme="eindejaarsquiz"] .chat-reaction-btn {
+	border-radius: 999px;
+	font-size: 1.1rem;
+	padding: 0.35rem 0.55rem;
+}
+
+[data-theme="eindejaarsquiz"] input,
+[data-theme="eindejaarsquiz"] textarea,
+[data-theme="eindejaarsquiz"] select {
+	background: var(--wit);
+	color: var(--nacht);
+	border: var(--rand) solid var(--nacht);
+	border-radius: var(--hoek);
+	font-family: var(--font-sans);
+	font-weight: 700;
+	font-size: 17px;
+	padding: 0.85rem;
+}
+
+[data-theme="eindejaarsquiz"] input:focus,
+[data-theme="eindejaarsquiz"] textarea:focus,
+[data-theme="eindejaarsquiz"] select:focus {
+	outline: none;
+	border-color: var(--nacht);
+	box-shadow: 0 0 0 4px var(--geel);
+}
+
+[data-theme="eindejaarsquiz"] input::placeholder,
+[data-theme="eindejaarsquiz"] textarea::placeholder {
+	color: var(--text-muted);
+	font-weight: 500;
+}
+
+[data-theme="eindejaarsquiz"] input[type="checkbox"] {
+	width: auto;
+	padding: 0;
+	accent-color: var(--nacht);
+}
+
+[data-theme="eindejaarsquiz"] :focus-visible {
+	outline: 4px solid var(--rood);
+	outline-offset: 3px;
+}
+
+[data-theme="eindejaarsquiz"] .badge {
+	font-family: var(--font-display);
+	font-weight: 400;
+	text-transform: none;
+	letter-spacing: 0;
+	font-size: 0.7rem;
+	border: 2px solid var(--nacht);
+	border-radius: 999px;
+	background: var(--wit);
+	color: var(--nacht);
+}
+
+[data-theme="eindejaarsquiz"] .badge.active {
+	background: var(--goed);
+	color: var(--wit);
+	border-color: var(--nacht);
+}
+
+[data-theme="eindejaarsquiz"] .badge.closed,
+[data-theme="eindejaarsquiz"] .badge.pending {
+	background: var(--geel);
+	color: var(--nacht);
+	border-color: var(--nacht);
+}
+
+[data-theme="eindejaarsquiz"] .received-pill,
+[data-theme="eindejaarsquiz"] .presence-pill.online,
+[data-theme="eindejaarsquiz"] .answer-counter-pill.all-done {
+	background: var(--goed);
+	color: var(--wit);
+	border: 2px solid var(--nacht);
+	border-radius: 999px;
+}
+
+[data-theme="eindejaarsquiz"] .conn-pill {
+	background: var(--wit);
+	color: var(--nacht);
+	border: 2px solid var(--nacht);
+	border-radius: 999px;
+}
+
+[data-theme="eindejaarsquiz"] .conn-pill .status-dot {
+	background: var(--rood);
+}
+
+[data-theme="eindejaarsquiz"] .conn-pill.connected .status-dot {
+	background: var(--goed);
+}
+
+[data-theme="eindejaarsquiz"] .home-tabs {
+	border: var(--rand) solid var(--nacht);
+	border-radius: var(--hoek);
+	box-shadow: 0 var(--diepte) 0 var(--nacht);
+}
+
+[data-theme="eindejaarsquiz"] .home-tab {
+	font-family: var(--font-display);
+	font-weight: 400;
+	font-size: 0.95rem;
+	background: var(--wit);
+	color: var(--nacht);
+}
+
+[data-theme="eindejaarsquiz"] .home-tab:hover {
+	background: var(--geel);
+	color: var(--nacht);
+}
+
+[data-theme="eindejaarsquiz"] .home-tab.active {
+	background: var(--nacht);
+	color: var(--wit);
+}
+
+[data-theme="eindejaarsquiz"] .question-item,
+[data-theme="eindejaarsquiz"] .team-row,
+[data-theme="eindejaarsquiz"] .answer-card,
+[data-theme="eindejaarsquiz"] .answer-group-card {
+	border: 2px solid var(--nacht);
+	border-radius: 12px;
+}
+
+[data-theme="eindejaarsquiz"] .locked-overlay {
+	background: var(--geel);
+	border: var(--rand) solid var(--nacht);
+	border-radius: var(--hoek);
+	color: var(--nacht);
+}
+
+[data-theme="eindejaarsquiz"] .question-display {
+	background: var(--lucht-licht);
+	border: 2px solid var(--nacht);
+	border-radius: var(--hoek);
+	color: var(--nacht);
+	font-family: var(--font-sans);
+	font-weight: 800;
+	letter-spacing: -0.03em;
+	line-height: 1.25;
+}
+
+[data-theme="eindejaarsquiz"] .answer-textarea {
+	font-weight: 800;
+	font-size: 1.125rem;
+}
+
+[data-theme="eindejaarsquiz"] #answer-form .flex {
+	flex-wrap: wrap;
+}
+
+[data-theme="eindejaarsquiz"] #answer-form button {
+	width: 100%;
+}
+
+[data-theme="eindejaarsquiz"] .message-input-container input {
+	width: auto;
+	flex: 1;
+	min-width: 0;
+	font-size: 16px;
+}
+
+[data-theme="eindejaarsquiz"] .code-input {
+	font-family: var(--font-display);
+	font-weight: 400;
+	font-size: 2rem;
+	letter-spacing: 0.35em;
+}
+
+[data-theme="eindejaarsquiz"] .team-code {
+	font-family: var(--font-display);
+	font-weight: 400;
+	letter-spacing: 0.3em;
+	background: var(--geel);
+	color: var(--nacht);
+	border: var(--rand) solid var(--nacht);
+	border-radius: var(--hoek);
+	box-shadow: 0 var(--diepte) 0 var(--nacht);
+}
+
+[data-theme="eindejaarsquiz"] .team-name-display h2 {
+	font-size: 1.2rem;
+	min-width: 0;
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+
+[data-theme="eindejaarsquiz"] .team-name-display .edit-btn {
+	background: transparent;
+	border: 2px solid var(--nacht);
+	box-shadow: none;
+}
+
+[data-theme="eindejaarsquiz"] .team-avatar {
+	border-color: var(--nacht);
+	background: var(--nacht);
+}
+
+[data-theme="eindejaarsquiz"] .avatar-camera-dot {
+	background: var(--nacht);
+	color: var(--wit);
+	border-color: var(--wit);
+}
+
+[data-theme="eindejaarsquiz"] .question-media {
+	background: var(--lucht-licht);
+	border: 2px solid var(--nacht);
+	border-radius: var(--hoek);
+}
+
+[data-theme="eindejaarsquiz"] .question-media img {
+	border-radius: 12px;
+}
+
+[data-theme="eindejaarsquiz"] a {
+	color: var(--nacht);
+}
+
+[data-theme="eindejaarsquiz"] a:hover {
+	color: var(--rood);
+}
+
+/* ---- broadcast screen ---- */
+
+[data-theme="eindejaarsquiz"] .display-page {
+	background: repeating-conic-gradient(from 0deg at 50% 70%, var(--lucht-licht) 0 10deg, var(--lucht) 10deg 20deg) fixed;
+	color: var(--nacht);
+}
+
+[data-theme="eindejaarsquiz"] .display-page h1 {
+	color: var(--wit);
+	-webkit-text-stroke: 10px var(--nacht);
+	paint-order: stroke fill;
+	filter: drop-shadow(0 6px 0 var(--nacht));
+}
+
+[data-theme="eindejaarsquiz"] .display-page .logo-area h1 {
+	font-size: clamp(3rem, 8vw, 7rem);
+}
+
+[data-theme="eindejaarsquiz"] .display-page .round-splash-title {
+	font-size: clamp(2.5rem, 6vw, 5.5rem);
+}
+
+[data-theme="eindejaarsquiz"] .display-page .scoreboard-title {
+	font-size: clamp(2.25rem, 5vw, 4rem);
+}
+
+[data-theme="eindejaarsquiz"] .display-page .progress-title {
+	font-size: clamp(2rem, 4vw, 3.25rem);
+}
+
+[data-theme="eindejaarsquiz"] .question-display-full .question-text {
+	color: var(--nacht);
+	font-family: var(--font-sans);
+	font-weight: 800;
+	letter-spacing: -0.03em;
+	line-height: 1.25;
+	font-size: clamp(1.75rem, 3.2vw, 3.4rem);
+}
+
+[data-theme="eindejaarsquiz"] .waiting-emblem {
+	background: var(--geel);
+	border: var(--rand) solid var(--nacht);
+	border-radius: 22px;
+	color: var(--nacht);
+	box-shadow: 0 8px 0 var(--nacht);
+}
+
+[data-theme="eindejaarsquiz"] .waiting-text {
+	color: var(--nacht);
+	opacity: 0.7;
+}
+
+[data-theme="eindejaarsquiz"] .round-splash-kicker {
+	background: var(--geel);
+	color: var(--nacht);
+	border: var(--rand) solid var(--nacht);
+	border-radius: 999px;
+	text-transform: none;
+	letter-spacing: 0;
+	box-shadow: 0 var(--diepte) 0 var(--nacht);
+	font-family: var(--font-display);
+	font-weight: 400;
+}
+
+[data-theme="eindejaarsquiz"] .round-splash-meta {
+	color: var(--nacht);
+}
+
+[data-theme="eindejaarsquiz"] .round-info {
+	background: var(--wit);
+	border: var(--rand) solid var(--nacht);
+	border-radius: 999px;
+	color: var(--nacht);
+	font-family: var(--font-display);
+	font-weight: 400;
+}
+
+[data-theme="eindejaarsquiz"] .question-display-full .question-number {
+	background: var(--geel);
+	color: var(--nacht);
+	border: var(--rand) solid var(--nacht);
+	font-family: var(--font-display);
+	font-weight: 400;
+}
+
+[data-theme="eindejaarsquiz"] .display-page .status-badge.active {
+	background: var(--goed);
+	color: var(--wit);
+	border: var(--rand) solid var(--nacht);
+	box-shadow: 0 var(--diepte) 0 var(--nacht);
+	text-transform: none;
+	font-family: var(--font-display);
+	font-weight: 400;
+	font-size: 1.15rem;
+}
+
+[data-theme="eindejaarsquiz"] .display-page .status-badge.locked {
+	background: var(--rood);
+	color: var(--wit);
+	border: var(--rand) solid var(--nacht);
+	box-shadow: 0 var(--diepte) 0 var(--nacht);
+	text-transform: none;
+	font-family: var(--font-display);
+	font-weight: 400;
+	font-size: 1.5rem;
+}
+
+[data-theme="eindejaarsquiz"] .media-display img,
+[data-theme="eindejaarsquiz"] .media-display video {
+	border: 8px solid var(--nacht);
+	border-radius: 22px;
+	box-shadow: 0 10px 0 var(--nacht);
+}
+
+[data-theme="eindejaarsquiz"] .audio-container {
+	background: var(--wit);
+	border: 8px solid var(--nacht);
+	border-radius: 34px;
+	box-shadow: 0 10px 0 var(--nacht);
+	color: var(--nacht);
+}
+
+[data-theme="eindejaarsquiz"] .points-badge {
+	background: var(--geel);
+	color: var(--nacht);
+	border: var(--rand) solid var(--nacht);
+	font-family: var(--font-display);
+	font-weight: 400;
+	box-shadow: 0 var(--diepte) 0 var(--nacht);
+}
+
+[data-theme="eindejaarsquiz"] .scoreboard-entry,
+[data-theme="eindejaarsquiz"] .progress-row {
+	background: var(--wit);
+	color: var(--nacht);
+	border: var(--rand) solid var(--nacht);
+	border-radius: 22px;
+	box-shadow: 0 var(--diepte) 0 var(--nacht);
+	font-family: var(--font-display);
+	font-weight: 400;
+}
+
+[data-theme="eindejaarsquiz"] .scoreboard-entry.gold,
+[data-theme="eindejaarsquiz"] .progress-row.gold {
+	background: var(--geel);
+	color: var(--nacht);
+	border-color: var(--nacht);
+}
+
+[data-theme="eindejaarsquiz"] .scoreboard-entry.silver,
+[data-theme="eindejaarsquiz"] .progress-row.silver {
+	background: var(--wit);
+	color: var(--nacht);
+	border-color: var(--nacht);
+}
+
+[data-theme="eindejaarsquiz"] .scoreboard-entry.bronze,
+[data-theme="eindejaarsquiz"] .progress-row.bronze {
+	background: var(--oranje);
+	color: var(--nacht);
+	border-color: var(--nacht);
+}
+
+[data-theme="eindejaarsquiz"] .scoreboard-entry:not(.gold):not(.silver):not(.bronze) .points {
+	color: var(--nacht);
+}
+
+[data-theme="eindejaarsquiz"] .scoreboard-entry .team-avatar {
+	border-color: var(--nacht);
+}
+
+[data-theme="eindejaarsquiz"] .no-scores {
+	color: var(--nacht);
+	opacity: 0.7;
+}
+
+[data-theme="eindejaarsquiz"] .progress-chart-card {
+	background: var(--wit);
+	border: var(--rand) solid var(--nacht);
+	border-radius: 22px;
+	box-shadow: 0 var(--diepte) 0 var(--nacht);
+}
+
+[data-theme="eindejaarsquiz"] .chat-toast {
+	background: var(--wit);
+	color: var(--nacht);
+	border: var(--rand) solid var(--nacht);
+	border-radius: var(--hoek);
+	box-shadow: 0 var(--diepte) 0 var(--nacht);
+	outline: none;
+}
+
+[data-theme="eindejaarsquiz"] .chat-toast strong {
+	color: var(--rood);
+}
+
+[data-theme="eindejaarsquiz"] .reaction-float {
+	filter: drop-shadow(0 5px 0 var(--nacht));
+}
+
+@media (max-width: 768px) {
+	[data-theme="eindejaarsquiz"] #answer-form button,
+	[data-theme="eindejaarsquiz"] form[action="/join"] button[type="submit"],
+	[data-theme="eindejaarsquiz"] #create-team-form button[type="submit"] {
+		min-height: 60px;
+		font-size: 1.375rem;
+	}
+
+	[data-theme="eindejaarsquiz"] .play-header {
+		flex-wrap: wrap;
+	}
+
+	[data-theme="eindejaarsquiz"] .play-header-left {
+		flex: 1 1 100%;
+	}
+
+	[data-theme="eindejaarsquiz"] .play-header-right {
+		margin-left: auto;
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	[data-theme="eindejaarsquiz"] * {
+		animation: none !important;
+		transition: none !important;
 	}
 }

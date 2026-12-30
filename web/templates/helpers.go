@@ -18,6 +18,22 @@ func currentLocale(ctx context.Context) string {
 	return i18n.Locale(ctx)
 }
 
+// themeCtxKey carries the active visual theme name from the request context.
+type themeCtxKey struct{}
+
+const ThemeDefault = "default"
+
+func WithTheme(ctx context.Context, theme string) context.Context {
+	return context.WithValue(ctx, themeCtxKey{}, theme)
+}
+
+func currentTheme(ctx context.Context) string {
+	if theme, ok := ctx.Value(themeCtxKey{}).(string); ok && theme != "" {
+		return theme
+	}
+	return ThemeDefault
+}
+
 func fmtPoints(p float64) string {
 	return strconv.FormatFloat(p, 'f', -1, 64)
 }

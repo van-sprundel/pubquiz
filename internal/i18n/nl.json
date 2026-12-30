@@ -252,7 +252,13 @@
       "dangerTitle": "Quiz Onderhoud",
       "dangerDescription": "Gebruik deze acties tussen quizzen door. Reset wist alle ingezonden antwoorden, scores en schermstatus en ontgrendelt teamnamen; Wis verwijdert ook alle chatberichten.",
       "quizReset": "Quiz gereset. Alle antwoorden en scores gewist, scherm gewist en teamnamen ontgrendeld.",
-      "dataWiped": "Alle antwoorden en chatberichten gewist."
+      "dataWiped": "Alle antwoorden en chatberichten gewist.",
+      "themeTitle": "Thema",
+      "themeDescription": "Kies de stijl van de app en het uitzendscherm. Vernieuw telefoons en scherm na het wisselen.",
+      "themeLabel": "Stijl",
+      "themeDefault": "Standaard",
+      "themeQuiz": "Eindejaarsquiz (Bungee)",
+      "themeSave": "Toepassen"
     },
     "status": {
       "pending": "wachtend",

@@ -163,6 +163,7 @@ func (h *Handler) Routes() http.Handler {
 	// Admin settings (Quiz settings, TypeSafe AI & REST API token)
 	mux.HandleFunc("GET /admin/settings", h.auth.RequireAdmin(h.adminSettingsPage))
 	mux.HandleFunc("POST /admin/settings/quiz", h.auth.RequireAdmin(h.adminSaveQuizSettings))
+	mux.HandleFunc("POST /admin/settings/theme", h.auth.RequireAdmin(h.adminSaveThemeSettings))
 	mux.HandleFunc("POST /admin/settings/typesafe", h.auth.RequireAdmin(h.adminSaveTypeSafeSettings))
 	mux.HandleFunc("POST /admin/settings/typesafe/test", h.auth.RequireAdmin(h.adminTestTypeSafe))
 	mux.HandleFunc("POST /admin/settings/api-token/generate", h.auth.RequireAdmin(h.adminGenerateAPIToken))
@@ -180,7 +181,7 @@ func (h *Handler) Routes() http.Handler {
 	mux.HandleFunc("GET /api/v1/export", h.requireAPIToken(h.apiExportQuiz))
 	mux.HandleFunc("POST /api/v1/upload", h.requireAPIToken(h.apiUploadMedia))
 
-	return i18n.Middleware(mux)
+	return h.themeMiddleware(i18n.Middleware(mux))
 }
 
 func render(w http.ResponseWriter, r *http.Request, status int, c templ.Component) {
