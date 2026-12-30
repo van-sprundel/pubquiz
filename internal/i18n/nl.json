@@ -199,8 +199,6 @@
       "wrong": "Fout",
       "chatTitle": "Live Chat",
       "chatEmpty": "Nog geen berichten",
-      "chatVisibleOnDisplay": "Chat op Display: Aan",
-      "chatHiddenOnDisplay": "Chat op Display: Uit",
       "standby": "Stand-by",
       "scoreboardLive": "Scorebord actief",
       "revealedCount": "onthuld",
@@ -210,9 +208,7 @@
       "sidebarTeams": "Teams",
       "sidebarChat": "Chat",
       "noRoundsYet": "Nog geen rondes. Voeg eerst rondes en vragen toe bij Vragen.",
-      "goToEditor": "Naar Vragen",
-      "chatOn": "Op Display",
-      "chatOff": "Verborgen"
+      "goToEditor": "Naar Vragen"
     },
     "scoreboard": {
       "title": "Scorebord",
@@ -251,6 +247,8 @@
       "revokeToken": "Trek Token In",
       "claudePromptLabel": "API-instructies om in Claude te plakken",
       "copyInstructions": "Kopieer instructies",
+      "languageTitle": "Taal",
+      "languageDescription": "Kies de taal van de interface.",
       "dangerTitle": "Quiz Onderhoud",
       "dangerDescription": "Gebruik deze acties tussen quizzen door. Reset wist alle ingezonden antwoorden, scores en schermstatus en ontgrendelt teamnamen; Wis verwijdert ook alle chatberichten.",
       "quizReset": "Quiz gereset. Alle antwoorden en scores gewist, scherm gewist en teamnamen ontgrendeld.",

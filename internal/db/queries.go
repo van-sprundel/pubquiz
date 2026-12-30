@@ -89,7 +89,6 @@ type QuizState struct {
 	ScoreboardVisible       bool
 	ScoreboardRevealedCount int
 	QuizStarted             bool
-	ChatVisible             bool
 }
 
 type ScoreboardEntry struct {
@@ -950,11 +949,11 @@ func (s *Store) ClearAnswersGrading(answerIDs []int64) (int64, error) {
 
 func (s *Store) GetQuizState() (QuizState, error) {
 	var activeQ, activeR, progressR sql.NullInt64
-	var sbVis, sbRev, started, chatVis int
+	var sbVis, sbRev, started int
 	err := s.db.QueryRow(`
-		SELECT active_question_id, active_round_id, progress_round_id, scoreboard_visible, scoreboard_revealed_count, quiz_started, chat_visible
+		SELECT active_question_id, active_round_id, progress_round_id, scoreboard_visible, scoreboard_revealed_count, quiz_started
 		FROM quiz_state WHERE id = 1
-	`).Scan(&activeQ, &activeR, &progressR, &sbVis, &sbRev, &started, &chatVis)
+	`).Scan(&activeQ, &activeR, &progressR, &sbVis, &sbRev, &started)
 	if err != nil {
 		return QuizState{}, err
 	}
@@ -962,7 +961,6 @@ func (s *Store) GetQuizState() (QuizState, error) {
 		ScoreboardVisible:       sbVis == 1,
 		ScoreboardRevealedCount: sbRev,
 		QuizStarted:             started == 1,
-		ChatVisible:             chatVis == 1,
 	}
 	if activeQ.Valid {
 		v := activeQ.Int64
@@ -1018,7 +1016,7 @@ func (s *Store) SetProgressRound(roundID int64) error {
 }
 
 func (s *Store) ClearActiveQuestion() error {
-	_, err := s.db.Exec(`UPDATE quiz_state SET active_question_id = NULL, active_round_id = NULL, progress_round_id = NULL WHERE id = 1`)
+	_, err := s.db.Exec(`UPDATE quiz_state SET active_question_id = NULL, active_round_id = NULL, progress_round_id = NULL, scoreboard_visible = 0, scoreboard_revealed_count = 0 WHERE id = 1`)
 	return err
 }
 
@@ -1036,15 +1034,6 @@ func (s *Store) SetScoreboardRevealedCount(count int) error {
 		count = 0
 	}
 	_, err := s.db.Exec(`UPDATE quiz_state SET scoreboard_revealed_count = ? WHERE id = 1`, count)
-	return err
-}
-
-func (s *Store) SetChatVisible(visible bool) error {
-	v := 0
-	if visible {
-		v = 1
-	}
-	_, err := s.db.Exec(`UPDATE quiz_state SET chat_visible = ? WHERE id = 1`, v)
 	return err
 }
 

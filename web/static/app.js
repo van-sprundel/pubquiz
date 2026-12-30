@@ -85,6 +85,22 @@
 		});
 	}
 
+	// 2b. Display floating emoji reactions: random horizontal drift, auto-remove.
+	function scheduleDisplayReactions() {
+		const layer = document.getElementById("display-reactions");
+		if (!layer) return;
+
+		layer.querySelectorAll(".reaction-float").forEach((el) => {
+			if (el.dataset.timerBound === "1") return;
+			el.dataset.timerBound = "1";
+			el.style.setProperty("--rx", `${10 + Math.random() * 80}%`);
+			el.style.setProperty("--dx", `${(Math.random() - 0.5) * 120}px`);
+			el.style.setProperty("--rot", `${(Math.random() - 0.5) * 30}deg`);
+			const delay = Number(el.dataset.autoRemove || 2800);
+			setTimeout(() => el.remove(), delay);
+		});
+	}
+
 	// 3. Admin drag-and-drop question reordering (same round).
 	let draggedEl = null;
 
@@ -199,6 +215,9 @@
 		if (e.detail && e.detail.type === "chat-message") {
 			requestAnimationFrame(scheduleChatToasts);
 		}
+		if (e.detail && e.detail.type === "display-reaction") {
+			requestAnimationFrame(scheduleDisplayReactions);
+		}
 		if (e.detail && e.detail.type === "clear-drafts") {
 			clearLocalAnswerDrafts((e.detail.data || "").trim());
 		}
@@ -208,6 +227,7 @@
 		initAnswerDraft(e.detail ? e.detail.target : document);
 		initQuestionDnD(e.detail ? e.detail.target : document);
 		scheduleChatToasts();
+		scheduleDisplayReactions();
 	});
 
 	// 5. Copy team code button on /admin/teams.
@@ -364,6 +384,25 @@
 		if (preview) preview.style.display = "";
 	}
 
+	let createAvatarObjectURL = "";
+
+	function isCreateTeamContext() {
+		return !!document.getElementById("create-team-form");
+	}
+
+	function renderAvatarPreview(previewWrap, name, url) {
+		const trimmed = (name || "").trim();
+		if (url) {
+			previewWrap.innerHTML = `<img src="${escapeHTML(url)}" alt="${escapeHTML(trimmed || "?")}" class="team-avatar xl" />`;
+			return;
+		}
+		const words = trimmed.split(/\s+/).filter(Boolean);
+		const initials = words.length > 1
+			? (words[0][0] + words[1][0]).toUpperCase()
+			: (words[0] ? words[0][0].toUpperCase() : "?");
+		previewWrap.innerHTML = `<span class="team-avatar team-avatar-fallback xl" aria-hidden="true">${escapeHTML(initials)}</span>`;
+	}
+
 	function syncAvatarModalFromHeader() {
 		const header = document.getElementById("team-header");
 		const previewWrap = document.getElementById("avatar-preview-wrap");
@@ -371,18 +410,18 @@
 		if (!header || !previewWrap) return;
 
 		const url = header.dataset.avatarUrl || "";
-		const name = header.dataset.teamName || "?";
-		if (url) {
-			previewWrap.innerHTML = `<img src="${escapeHTML(url)}" alt="${escapeHTML(name)}" class="team-avatar xl" />`;
-			if (removeBtn) removeBtn.style.display = "";
-		} else {
-			const words = name.trim().split(/\s+/).filter(Boolean);
-			const initials = words.length > 1
-				? (words[0][0] + words[1][0]).toUpperCase()
-				: (words[0] ? words[0][0].toUpperCase() : "?");
-			previewWrap.innerHTML = `<span class="team-avatar team-avatar-fallback xl" aria-hidden="true">${escapeHTML(initials)}</span>`;
-			if (removeBtn) removeBtn.style.display = "none";
-		}
+		renderAvatarPreview(previewWrap, header.dataset.teamName || "?", url);
+		if (removeBtn) removeBtn.style.display = url ? "" : "none";
+	}
+
+	function updateCreateAvatarPreview() {
+		const form = document.getElementById("create-team-form");
+		const previewWrap = document.getElementById("avatar-preview-wrap");
+		if (!form || !previewWrap) return;
+		const nameInput = form.querySelector("input[name='name']");
+		renderAvatarPreview(previewWrap, nameInput ? nameInput.value : "", createAvatarObjectURL);
+		const removeBtn = document.getElementById("avatar-remove-btn");
+		if (removeBtn) removeBtn.style.display = createAvatarObjectURL ? "" : "none";
 	}
 
 	function openAvatarModal() {
@@ -448,6 +487,20 @@
 	}
 
 	async function uploadAvatarBlob(blob, filename) {
+		if (isCreateTeamContext()) {
+			const input = document.getElementById("avatar-file-input");
+			if (input) {
+				const dt = new DataTransfer();
+				dt.items.add(new File([blob], filename || "avatar.jpg", { type: blob.type || "image/jpeg" }));
+				input.files = dt.files;
+			}
+			if (createAvatarObjectURL) URL.revokeObjectURL(createAvatarObjectURL);
+			createAvatarObjectURL = URL.createObjectURL(blob);
+			stopSelfieStream();
+			setAvatarFeedback("", "");
+			updateCreateAvatarPreview();
+			return;
+		}
 		setAvatarFeedback("Uploading...", "");
 		const fd = new FormData();
 		fd.append("file", blob, filename || "avatar.jpg");
@@ -542,6 +595,14 @@
 			return;
 		}
 		if (e.target.closest("#avatar-remove-btn")) {
+			if (isCreateTeamContext()) {
+				const input = document.getElementById("avatar-file-input");
+				if (input) input.value = "";
+				if (createAvatarObjectURL) URL.revokeObjectURL(createAvatarObjectURL);
+				createAvatarObjectURL = "";
+				updateCreateAvatarPreview();
+				return;
+			}
 			setAvatarFeedback("Removing...", "");
 			try {
 				const resp = await fetch("/play/avatar", { method: "DELETE" });
@@ -579,6 +640,14 @@
 		initAnswerDraft(document);
 		initQuestionDnD(document);
 		scheduleChatToasts();
+		scheduleDisplayReactions();
 		initHostDashboard();
+
+		const createForm = document.getElementById("create-team-form");
+		if (createForm) {
+			const nameInput = createForm.querySelector("input[name='name']");
+			if (nameInput) nameInput.addEventListener("input", updateCreateAvatarPreview);
+			updateCreateAvatarPreview();
+		}
 	});
 })();

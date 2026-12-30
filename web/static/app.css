@@ -129,12 +129,33 @@ body {
 	padding: 0.25rem 0.65rem;
 }
 
+.chat-reaction-row {
+	display: flex;
+	gap: 0.4rem;
+	align-items: center;
+	margin-top: 1.25rem;
+	padding-top: 0.75rem;
+	border-top: 1px solid var(--border);
+}
+
+.chat-reaction-btn {
+	padding: 0.35rem 0.55rem;
+	font-size: 1.1rem;
+	line-height: 1;
+	background: var(--bg-light);
+	border: 1px solid var(--border);
+	border-radius: 999px;
+}
+
+.chat-reaction-btn:hover {
+	background: #fff;
+}
+
 .message-input-container {
 	display: flex;
 	gap: 0.75rem;
-	padding: 1rem 0;
-	margin-top: 1.5rem;
-	border-top: 1px solid var(--border);
+	padding: 0.4rem 0 1rem;
+	margin-top: 0.4rem;
 }
 
 .message-input-container input {
@@ -162,8 +183,8 @@ body {
 
 	.message-input-container {
 		gap: 0.5rem;
-		padding: 0.75rem 0;
-		margin-top: 1rem;
+		padding: 0.4rem 0 0.75rem;
+		margin-top: 0.25rem;
 	}
 
 	.message-input-container input {
@@ -1339,10 +1360,6 @@ a:hover {
 	position: relative;
 }
 
-.display-page:has(#display-chat-state[data-chat-visible="false"]) #display-chat-toasts {
-	display: none;
-}
-
 .display-main {
 	flex: 1;
 	display: flex;
@@ -1647,6 +1664,40 @@ a:hover {
 
 .connection-indicator.connected {
 	color: var(--success);
+}
+
+/* Floating emoji reactions beamed from player chat */
+.reaction-layer {
+	position: fixed;
+	inset: 0;
+	pointer-events: none;
+	overflow: hidden;
+	z-index: 160;
+}
+
+.reaction-float {
+	position: absolute;
+	left: var(--rx, 50%);
+	bottom: 8vh;
+	font-size: clamp(3.5rem, 9vw, 7rem);
+	line-height: 1;
+	animation: reactionFloat 2.8s ease-out forwards;
+	filter: drop-shadow(0 8px 18px rgba(0, 0, 0, 0.35));
+}
+
+@keyframes reactionFloat {
+	0% {
+		opacity: 0;
+		transform: translate(-50%, 20px) scale(0.5) rotate(var(--rot, 0deg));
+	}
+	15% {
+		opacity: 1;
+		transform: translate(-50%, -4vh) scale(1.1) rotate(var(--rot, 0deg));
+	}
+	100% {
+		opacity: 0;
+		transform: translate(calc(-50% + var(--dx, 0px)), -55vh) scale(1.25) rotate(var(--rot, 0deg));
+	}
 }
 
 /* Floating fading chat toasts (bottom-left, never overlaps centered content) */

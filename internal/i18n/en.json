@@ -199,8 +199,6 @@
       "wrong": "Wrong",
       "chatTitle": "Live Chat",
       "chatEmpty": "No messages yet",
-      "chatVisibleOnDisplay": "Chat on Display: On",
-      "chatHiddenOnDisplay": "Chat on Display: Off",
       "standby": "Standby",
       "scoreboardLive": "Scoreboard live",
       "revealedCount": "revealed",
@@ -210,9 +208,7 @@
       "sidebarTeams": "Teams",
       "sidebarChat": "Chat",
       "noRoundsYet": "No rounds yet. Add rounds and questions in Questions first.",
-      "goToEditor": "Open Questions",
-      "chatOn": "On Display",
-      "chatOff": "Hidden"
+      "goToEditor": "Open Questions"
     },
     "scoreboard": {
       "title": "Scoreboard",
@@ -251,6 +247,8 @@
       "revokeToken": "Revoke Token",
       "claudePromptLabel": "API instructions to paste into Claude",
       "copyInstructions": "Copy instructions",
+      "languageTitle": "Language",
+      "languageDescription": "Choose the interface language.",
       "dangerTitle": "Quiz Maintenance",
       "dangerDescription": "Use these actions between quizzes. Reset clears all submitted answers, scores, and display state and unlocks team names; Wipe also deletes all chat messages.",
       "quizReset": "Quiz reset. All answers and scores cleared, screen cleared, and team names unlocked.",

@@ -459,15 +459,27 @@ func TestFullQuizLifecycleAndSSE(t *testing.T) {
 		t.Fatalf("expected OOB delete for chat toast, got %s", delEv.Data)
 	}
 
-	// Toggle chat off on display.
-	resp, err = env.adminCli.Post(env.srv.URL+"/admin/live/chat/toggle", "", nil)
+	// Emoji reaction beams onto display without becoming a chat message.
+	resp, err = env.teamCli.PostForm(env.srv.URL+"/play/reaction", url.Values{"emoji": {"🔥"}})
 	if err != nil {
 		t.Fatal(err)
 	}
 	resp.Body.Close()
-	visEv := displaySSE.nextEvent(t, "chat-control")
-	if !strings.Contains(visEv.Data, `data-chat-visible="false"`) {
-		t.Fatalf("expected chat hidden OOB state, got %s", visEv.Data)
+	reactEv := displaySSE.nextEvent(t, "display-reaction")
+	if !strings.Contains(reactEv.Data, "🔥") {
+		t.Fatalf("expected reaction emoji on display SSE, got %s", reactEv.Data)
+	}
+	resp, err = env.teamCli.PostForm(env.srv.URL+"/play/reaction", url.Values{"emoji": {"nope"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusBadRequest {
+		t.Fatalf("expected 400 for invalid reaction, got %d", resp.StatusCode)
+	}
+	msgsAfterReact, _ := env.store.GetRecentMessages(10)
+	if len(msgsAfterReact) != 0 {
+		t.Fatalf("expected reactions not to persist as chat messages, got %d", len(msgsAfterReact))
 	}
 
 	// 11. Wipe answers & chat clears answers + messages while keeping teams & rounds.
@@ -1069,8 +1081,19 @@ func TestUnifiedHostDashboardAndSettingsMaintenance(t *testing.T) {
 	}
 	revealBytes, _ := io.ReadAll(resp.Body)
 	resp.Body.Close()
-	if !strings.Contains(string(revealBytes), "1 / 1") {
-		t.Fatalf("expected 1 / 1 revealed count in stage reveal strip, got %s", string(revealBytes))
+	if !strings.Contains(string(revealBytes), "(1/1)") {
+		t.Fatalf("expected (1/1) revealed count in stage reveal strip, got %s", string(revealBytes))
+	}
+
+	// Clear screen hides the scoreboard and resets reveal progress.
+	resp, err = env.adminCli.Post(env.srv.URL+"/admin/live/clear", "", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp.Body.Close()
+	state, _ := env.store.GetQuizState()
+	if state.ScoreboardVisible || state.ScoreboardRevealedCount != 0 {
+		t.Fatalf("expected clear screen to hide scoreboard and reset reveal, got visible=%v revealed=%d", state.ScoreboardVisible, state.ScoreboardRevealedCount)
 	}
 
 	// Reset and Wipe triggered from Settings return the Settings flash view.

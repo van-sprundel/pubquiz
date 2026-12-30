@@ -34,6 +34,20 @@ templ PlayPage(team db.Team, state db.QuizState, activeQ *db.ActiveQuestionView,
 			<!-- Hidden SSE sink for OOB updates (e.g. question-closed locking only answer panel & badge) -->
 			<div style="display:none;" sse-swap="question-closed" hx-swap="innerHTML"></div>
 			<div style="display:none;" sse-swap="clear-drafts" hx-swap="none"></div>
+			<div class="chat-reaction-row">
+				for _, emoji := range []string{"👍", "❤️", "😂", "🔥", "🎉"} {
+					<button
+						type="button"
+						class="chat-reaction-btn"
+						hx-post="/play/reaction"
+						hx-vals={ fmt.Sprintf(`{"emoji":%q}`, emoji) }
+						hx-swap="none"
+						aria-label={ emoji }
+					>
+						{ emoji }
+					</button>
+				}
+			</div>
 			<form
 				class="message-input-container"
 				hx-post="/play/chat"
@@ -334,53 +348,8 @@ templ PlayAvatarModal(team db.Team) {
 				</button>
 			</div>
 			<div class="modal-body text-center">
-				<div id="avatar-preview-wrap" class="avatar-modal-preview mb-2">
-					@TeamAvatar(team.Name, team.AvatarURL, "xl")
-				</div>
-				<div id="selfie-stage" class="selfie-stage mb-2" style="display:none;">
-					<video id="selfie-video" autoplay playsinline muted></video>
-					<div class="flex justify-center gap-sm mt-1">
-						<button type="button" id="selfie-snap-btn" class="success">
-							@IconCamera("16")
-							<span>{ t(ctx, "play.avatar.snap") }</span>
-						</button>
-						<button type="button" id="selfie-cancel-btn" class="secondary">
-							{ t(ctx, "common.cancel") }
-						</button>
-					</div>
-				</div>
-				<div id="avatar-picker-actions" class="flex flex-col gap-sm">
-					<button type="button" id="avatar-selfie-btn" class="accent">
-						@IconCamera("16")
-						<span>{ t(ctx, "play.avatar.takeSelfie") }</span>
-					</button>
-					<label class="button secondary" style="cursor:pointer;">
-						@IconUpload("16")
-						<span>{ t(ctx, "play.avatar.uploadPhoto") }</span>
-						<input id="avatar-file-input" type="file" accept="image/*" style="display:none;"/>
-					</label>
-					<!-- Native camera fallback when getUserMedia is unavailable (e.g. non-HTTPS mobile) -->
-					<input id="avatar-capture-input" type="file" accept="image/*" capture="user" style="display:none;"/>
-					<button
-						type="button"
-						id="avatar-remove-btn"
-						class="small danger"
-						style={ avatarRemoveStyle(team.AvatarURL) }
-					>
-						@IconTrash("14")
-						<span>{ t(ctx, "play.avatar.removePhoto") }</span>
-					</button>
-				</div>
-				<p id="avatar-error" class="error-text mt-1" style="display:none;"></p>
-				<p id="avatar-status" class="text-muted mt-1" style="display:none; font-size: 0.85rem;"></p>
+				@AvatarPickerBody(team.Name, team.AvatarURL)
 			</div>
 		</div>
 	</div>
-}
-
-func avatarRemoveStyle(avatarURL string) string {
-	if avatarURL == "" {
-		return "display:none;"
-	}
-	return ""
 }

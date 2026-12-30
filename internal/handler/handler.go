@@ -86,6 +86,7 @@ func (h *Handler) Routes() http.Handler {
 	mux.HandleFunc("POST /play/avatar", h.auth.RequireTeam(h.uploadTeamAvatar))
 	mux.HandleFunc("DELETE /play/avatar", h.auth.RequireTeam(h.deleteTeamAvatar))
 	mux.HandleFunc("POST /play/chat", h.auth.RequireTeam(h.sendChatMessage))
+	mux.HandleFunc("POST /play/reaction", h.auth.RequireTeam(h.sendReaction))
 
 	// Display routes (admin session cookie)
 	mux.HandleFunc("GET /scoreboard", func(w http.ResponseWriter, r *http.Request) {
@@ -149,7 +150,6 @@ func (h *Handler) Routes() http.Handler {
 	mux.HandleFunc("POST /admin/live/clear-answers/{id}", h.auth.RequireAdmin(h.adminClearQuestionAnswers))
 
 	mux.HandleFunc("GET /admin/live/chat", h.auth.RequireAdmin(h.adminLiveChat))
-	mux.HandleFunc("POST /admin/live/chat/toggle", h.auth.RequireAdmin(h.adminToggleChatVisible))
 	mux.HandleFunc("DELETE /admin/live/chat/{id}", h.auth.RequireAdmin(h.adminDeleteChatMessage))
 
 	// Admin scoreboard & reveal

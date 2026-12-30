@@ -18,7 +18,12 @@ templ DisplayPage(state db.QuizState, activeQ *db.ActiveQuestionView, activeRoun
 			<div style="display:none;" sse-swap="scoreboard-reveal" hx-swap="innerHTML"></div>
 			<div style="display:none;" sse-swap="chat-control" hx-swap="innerHTML"></div>
 			<div id="connection-indicator" class="connection-indicator" aria-label="SSE connection">●</div>
-			@DisplayChatVisibility(state.ChatVisible, false)
+			<div
+				id="display-reactions"
+				class="reaction-layer"
+				sse-swap="display-reaction"
+				hx-swap="beforeend"
+			></div>
 			<div
 				id="display-chat-toasts"
 				class="chat-toast-stack"
@@ -324,13 +329,6 @@ templ DisplayChatCleared() {
 	<div id="display-chat-toasts" hx-swap-oob="innerHTML"></div>
 }
 
-templ DisplayChatVisibility(visible bool, oob bool) {
-	<span
-		id="display-chat-state"
-		style="display:none;"
-		data-chat-visible={ fmt.Sprint(visible) }
-		if oob {
-			hx-swap-oob="outerHTML"
-		}
-	></span>
+templ DisplayReaction(emoji string) {
+	<span class="reaction-float" data-auto-remove="2800">{ emoji }</span>
 }

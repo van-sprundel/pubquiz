@@ -268,6 +268,7 @@ func (h *Handler) adminClearScreen(w http.ResponseWriter, r *http.Request) {
 	}
 	h.broadcastPlayStage(false)
 	h.broadcastDisplayStage()
+	h.hub.Broadcast(hub.TopicAdmin, hub.Event{Name: "scoreboard-toggled", Data: "cleared"})
 	h.hub.Broadcast(hub.TopicAdmin, hub.Event{Name: "scoreboard-updated", Data: "cleared"})
 	h.renderLiveContent(w, r, nil)
 }
@@ -715,34 +716,12 @@ func (h *Handler) reevaluateQuestionAnswers(prevQ *db.Question, updatedQ *db.Que
 // --- Admin Live Chat Moderation ---
 
 func (h *Handler) adminLiveChat(w http.ResponseWriter, r *http.Request) {
-	state, err := h.store.GetQuizState()
-	if err != nil {
-		http.Error(w, "failed to load state", http.StatusInternalServerError)
-		return
-	}
 	messages, err := h.store.GetRecentMessages(50)
 	if err != nil {
 		http.Error(w, "failed to load messages", http.StatusInternalServerError)
 		return
 	}
-	render(w, r, http.StatusOK, templates.AdminChatModerationCard(state.ChatVisible, messages, true))
-}
-
-func (h *Handler) adminToggleChatVisible(w http.ResponseWriter, r *http.Request) {
-	state, err := h.store.GetQuizState()
-	if err != nil {
-		http.Error(w, "failed to load state", http.StatusInternalServerError)
-		return
-	}
-	nextVisible := !state.ChatVisible
-	if err := h.store.SetChatVisible(nextVisible); err != nil {
-		http.Error(w, "failed to update chat visibility", http.StatusInternalServerError)
-		return
-	}
-	h.hub.BroadcastByLocale(hub.TopicDisplay, "chat-control", func(loc string) string {
-		return renderString(loc, templates.DisplayChatVisibility(nextVisible, true))
-	})
-	h.adminLiveChat(w, r)
+	render(w, r, http.StatusOK, templates.AdminChatModerationCard(messages, true))
 }
 
 func (h *Handler) adminDeleteChatMessage(w http.ResponseWriter, r *http.Request) {

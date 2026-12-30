@@ -243,11 +243,30 @@ func (h *Handler) sendChatMessage(w http.ResponseWriter, r *http.Request) {
 
 	h.hub.Broadcast(hub.TopicAdmin, hub.Event{Name: "chat-updated", Data: strconv.FormatInt(msg.ID, 10)})
 
-	if state, err := h.store.GetQuizState(); err == nil && state.ChatVisible {
-		h.hub.BroadcastByLocale(hub.TopicDisplay, "chat-message", func(loc string) string {
-			return renderString(loc, templates.DisplayChatToast(msg))
-		})
+	h.hub.BroadcastByLocale(hub.TopicDisplay, "chat-message", func(loc string) string {
+		return renderString(loc, templates.DisplayChatToast(msg))
+	})
+	w.WriteHeader(http.StatusNoContent)
+}
+
+var allowedReactionEmojis = map[string]bool{
+	"👍": true,
+	"❤️": true,
+	"😂": true,
+	"🔥": true,
+	"🎉": true,
+	"😮": true,
+}
+
+func (h *Handler) sendReaction(w http.ResponseWriter, r *http.Request) {
+	emoji := strings.TrimSpace(r.FormValue("emoji"))
+	if !allowedReactionEmojis[emoji] {
+		w.WriteHeader(http.StatusBadRequest)
+		return
 	}
+	h.hub.BroadcastByLocale(hub.TopicDisplay, "display-reaction", func(loc string) string {
+		return renderString(loc, templates.DisplayReaction(emoji))
+	})
 	w.WriteHeader(http.StatusNoContent)
 }
 
