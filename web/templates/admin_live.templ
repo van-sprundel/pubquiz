@@ -372,6 +372,7 @@ templ AdminAnswerCounter(questionID int64, submitted, totalTeams int) {
 		class={ "answer-counter-pill tabular", templ.KV("all-done", totalTeams > 0 && submitted >= totalTeams) }
 		hx-get={ fmt.Sprintf("/admin/live/counter?questionId=%d", questionID) }
 		hx-trigger="sse:answers-updated, sse:teams-changed"
+		hx-sync="this:queue last"
 		hx-swap="outerHTML"
 	>
 		{ fmt.Sprintf("%d / %d", submitted, totalTeams) } { t(ctx, "admin.live.answeredCount") }
@@ -385,6 +386,7 @@ templ AdminAnswersSection(data AdminAnswersSectionData) {
 		if data.ViewedQ != nil {
 			hx-get={ fmt.Sprintf("/admin/live/answers?questionId=%d&view=%s", data.ViewedQ.ID, data.ViewMode) }
 			hx-trigger="sse:answers-updated, sse:teams-changed"
+			hx-sync="closest #answers-section:queue last"
 			hx-swap="outerHTML"
 		}
 	>

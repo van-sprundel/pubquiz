@@ -392,6 +392,7 @@ func (h *Handler) adminGradeAnswer(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
+	h.hub.Broadcast(hub.TopicAdmin, hub.Event{Name: "answers-updated", Data: strconv.FormatInt(qID, 10)})
 	h.hub.Broadcast(hub.TopicAdmin, hub.Event{Name: "scores-updated", Data: strconv.FormatInt(qID, 10)})
 	if state, err := h.store.GetQuizState(); err == nil && (state.ScoreboardVisible || state.ProgressRoundID != nil) {
 		h.broadcastDisplayStage()
@@ -464,6 +465,7 @@ func (h *Handler) adminGradeGroup(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
+	h.hub.Broadcast(hub.TopicAdmin, hub.Event{Name: "answers-updated", Data: strconv.FormatInt(qID, 10)})
 	h.hub.Broadcast(hub.TopicAdmin, hub.Event{Name: "scores-updated", Data: strconv.FormatInt(qID, 10)})
 	if state, err := h.store.GetQuizState(); err == nil && (state.ScoreboardVisible || state.ProgressRoundID != nil) {
 		h.broadcastDisplayStage()
@@ -502,6 +504,7 @@ func (h *Handler) adminAcceptAnswer(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
+	h.hub.Broadcast(hub.TopicAdmin, hub.Event{Name: "answers-updated", Data: strconv.FormatInt(qID, 10)})
 	h.hub.Broadcast(hub.TopicAdmin, hub.Event{Name: "scores-updated", Data: strconv.FormatInt(qID, 10)})
 	if state, err := h.store.GetQuizState(); err == nil && (state.ScoreboardVisible || state.ProgressRoundID != nil) {
 		h.broadcastDisplayStage()
@@ -608,6 +611,7 @@ func (h *Handler) adminAICheckQuestion(w http.ResponseWriter, r *http.Request) {
 	}
 	wg.Wait()
 
+	h.hub.Broadcast(hub.TopicAdmin, hub.Event{Name: "answers-updated", Data: strconv.FormatInt(qID, 10)})
 	h.hub.Broadcast(hub.TopicAdmin, hub.Event{Name: "scores-updated", Data: strconv.FormatInt(qID, 10)})
 	if state, err := h.store.GetQuizState(); err == nil && (state.ScoreboardVisible || state.ProgressRoundID != nil) {
 		h.broadcastDisplayStage()

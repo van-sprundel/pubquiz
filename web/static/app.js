@@ -229,6 +229,8 @@
 	}
 
 	// 4. SSE connection status for both /display and /play.
+	let sseWasDisconnected = false;
+
 	function setConnectionState(connected) {
 		const dot = document.getElementById("connection-indicator");
 		if (dot) {
@@ -246,8 +248,24 @@
 		}
 	}
 
-	document.addEventListener("htmx:sseOpen", () => setConnectionState(true));
-	document.addEventListener("htmx:sseError", () => setConnectionState(false));
+	document.addEventListener("htmx:sseOpen", () => {
+		setConnectionState(true);
+		if (!sseWasDisconnected) return;
+		sseWasDisconnected = false;
+		// events missed while the stream was down leave htmx widgets stale
+		document.querySelectorAll("[hx-get][hx-trigger*='sse:']").forEach((el) => {
+			if (!window.htmx) return;
+			if (!el.getAttribute("hx-get")) return;
+			window.htmx.ajax("GET", el.getAttribute("hx-get"), {
+				target: el,
+				swap: el.getAttribute("hx-swap") || "innerHTML",
+			});
+		});
+	});
+	document.addEventListener("htmx:sseError", () => {
+		sseWasDisconnected = true;
+		setConnectionState(false);
+	});
 
 	function clearLocalAnswerDrafts(scope) {
 		try {

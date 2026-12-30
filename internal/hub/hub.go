@@ -52,7 +52,7 @@ func (h *Hub) Subscribe(topic Topic, teamID int64, locale string) (*Client, bool
 		Topic:  topic,
 		TeamID: teamID,
 		Locale: locale,
-		Ch:     make(chan Event, 32),
+		Ch:     make(chan Event, 128),
 	}
 
 	h.mu.Lock()

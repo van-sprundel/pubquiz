@@ -11,6 +11,7 @@ templ AdminScoreboardContent(state db.QuizState, entries []db.ScoreboardEntry) {
 		class="sidebar-scoreboard"
 		hx-get="/admin/scoreboard/partial"
 		hx-trigger="sse:teams-changed, sse:scores-updated, sse:scoreboard-updated"
+		hx-sync="this:queue last"
 		hx-swap="outerHTML"
 	>
 		if state.ScoreboardVisible && len(entries) > 0 {
