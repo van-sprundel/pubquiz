@@ -430,7 +430,13 @@ func TestFullQuizLifecycleAndSSE(t *testing.T) {
 		t.Fatalf("expected revealed count 1, got %d", st.ScoreboardRevealedCount)
 	}
 
-	// Closing the last question lets the winner's reveal carry the podium.
+	// Start the finale with both teams hidden so silver cannot give away the winner.
+	resp, err = env.adminCli.Post(env.srv.URL+"/admin/scoreboard/reveal/reset", "", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp.Body.Close()
+	displaySSE.nextEvent(t, "display-stage")
 	resp, err = env.adminCli.Post(fmt.Sprintf("%s/admin/live/close/%d", env.srv.URL, q2.ID), "", nil)
 	if err != nil {
 		t.Fatal(err)
@@ -444,6 +450,19 @@ func TestFullQuizLifecycleAndSSE(t *testing.T) {
 	revEv = displaySSE.nextEvent(t, "scoreboard-reveal")
 	if !strings.Contains(revEv.Data, "scoreboard-hero gold") || !strings.Contains(revEv.Data, "podium-display") {
 		t.Fatalf("expected winner reveal with a podium, got %s", revEv.Data)
+	}
+
+	resp, err = env.adminCli.Get(env.srv.URL + "/display")
+	if err != nil {
+		t.Fatal(err)
+	}
+	page, err := io.ReadAll(resp.Body)
+	resp.Body.Close()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(page), "podium-display") || !strings.Contains(string(page), "Beta Squad") {
+		t.Fatalf("expected the podium with the runner-up on refresh, got %s", page)
 	}
 
 	resp, err = env.adminCli.Post(env.srv.URL+"/admin/scoreboard/reveal/reset", "", nil)

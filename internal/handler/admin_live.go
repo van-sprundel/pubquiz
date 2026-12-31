@@ -806,14 +806,24 @@ func (h *Handler) adminRevealNext(w http.ResponseWriter, r *http.Request) {
 
 	if state.ScoreboardRevealedCount < len(entries) {
 		newCount := state.ScoreboardRevealedCount + 1
+		finale := false
+		if len(entries)-state.ScoreboardRevealedCount <= 2 {
+			finale, err = h.store.AllQuestionsClosed()
+			if err != nil {
+				http.Error(w, "failed to check quiz status", http.StatusInternalServerError)
+				return
+			}
+			if finale {
+				// Announce the winner before the podium gives away second place.
+				newCount = len(entries)
+			}
+		}
 		if err := h.store.SetScoreboardRevealedCount(newCount); err != nil {
 			http.Error(w, "failed to update reveal", http.StatusInternalServerError)
 			return
 		}
-		revealIdx := len(entries) - newCount
 		if state.ScoreboardVisible {
-			finished, _ := h.store.AllQuestionsClosed()
-			h.broadcastDisplayScoreboardReveal(entries, revealIdx, finished && revealIdx == 0)
+			h.broadcastDisplayScoreboardReveal(entries, len(entries)-newCount, finale)
 		}
 	}
 	h.hub.Broadcast(hub.TopicAdmin, hub.Event{Name: "scoreboard-updated", Data: "reveal"})
