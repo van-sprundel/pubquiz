@@ -30,7 +30,7 @@
     "createButton": "Team Aanmaken",
     "creating": "Bezig met aanmaken...",
     "teamNamePlaceholder": "Teamnaam",
-    "teamPhotoOptional": "Teamfoto (optioneel)",
+    "teamPhotoOptional": "Teamfoto (optioneel, maar is wel zo leuk)",
     "teamNameRequired": "Vul een teamnaam in",
     "createFailed": "Kon team niet aanmaken. Probeer opnieuw.",
     "invalidCode": "Ongeldige code. Probeer opnieuw.",
@@ -58,7 +58,7 @@
       "subtitle": "De quizmaster begint zo met de volgende vraag",
       "roundUpNext": "Volgende ronde",
       "editTeamName": "Je kunt je teamnaam nog aanpassen tot de quiz begint",
-      "shareCode": "Deel deze code met je teamgenoten:"
+      "shareCode": "Gebruik deze code om later opnieuw te verbinden. Je kan ook meerdere apparaten verbinden"
     },
     "question": {
       "active": "Actief",
